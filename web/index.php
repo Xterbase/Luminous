@@ -1,6 +1,6 @@
 <?php
 // web/index.php — 업로드 + 샘플 목록.
-// BIN/RDA 업로드 → outputs/samples/{id}/raw/ 저장 → R(run.R inspect) → dashboard.php로 이동.
+// BIN/BINX/RDA 업로드 → outputs/samples/{id}/raw/ 저장 → R(run.R inspect) → dashboard.php로 이동.
 //
 // 로컬 실행: php -S localhost:8000 -t web -d upload_max_filesize=200M -d post_max_size=200M
 // 서버: DocumentRoot는 web/만 지정한다. php.ini의 upload_max_filesize / post_max_size와
@@ -69,7 +69,7 @@ $samples = list_samples();
 <div class="page">
   <p class="axis">00 · 업로드</p>
   <h1>Luminous</h1>
-  <p class="lead">루미네선스 측정 파일(BIN/RDA)을 올리면 신호 곡선, SAR, De 분포, 연령 모델을 한 화면에서 확인함.</p>
+  <p class="lead">루미네선스 측정 파일(BIN/BINX/RDA)을 올리면 신호 곡선, SAR, De 분포, 연령 모델을 한 화면에서 확인함.</p>
 
   <?php if ($error): ?>
     <div class="card error"><?= h($error) ?></div>
@@ -78,8 +78,8 @@ $samples = list_samples();
   <!-- 끌어다 놓기 영역(assets/drop.js): 파일을 고르는 즉시 올리고 대시보드로 이동 -->
   <form method="post" enctype="multipart/form-data" id="upForm">
     <label class="drop" id="drop">
-      <input type="file" name="bin" accept=".bin,.BIN,.rda,.rdata,.RData" hidden>
-      <b>BIN / RDA 파일을 끌어다 놓기</b>
+      <input type="file" name="bin" accept=".bin,.BIN,.binx,.BINX,.rda,.rdata,.RData" hidden>
+      <b>BIN / BINX / RDA 파일을 끌어다 놓기</b>
       <span class="note">또는 눌러서 선택 · 최대 <?= h(ini_get('upload_max_filesize')) ?> · 올리면 파일 구성을 읽고 대시보드로 이동(수 초 소요)</span>
     </label>
   </form>

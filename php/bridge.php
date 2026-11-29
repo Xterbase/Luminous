@@ -12,7 +12,7 @@ define('ROOT', dirname(__DIR__));
 define('SAMPLES', ROOT . '/outputs/samples');
 define('RSCRIPT', getenv('RSCRIPT') ?: 'Rscript');
 
-const ALLOWED_EXT = ['bin', 'rda', 'rdata'];
+const ALLOWED_EXT = ['bin', 'binx', 'rda', 'rdata'];
 const LIST_SAMPLES = 10;   // 최근 업로드 목록에 보이는 개수
 
 // 샘플 id와 업로드 시각은 한국 시간. php.ini가 UTC로 정해 둔 서버도 있어 여기서 고정한다.

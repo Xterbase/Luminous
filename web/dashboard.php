@@ -61,8 +61,8 @@ if ($meta === null || $inspect === null) {
       <!-- 업로드 처리는 index.php가 한다(저장 → inspect → 새 대시보드로 이동). -->
       <form method="post" action="./" enctype="multipart/form-data" id="upForm" hidden>
         <label class="drop" id="drop">
-          <input type="file" name="bin" accept=".bin,.BIN,.rda,.rdata,.RData" hidden>
-          <b>BIN / RDA 파일을 끌어다 놓기</b><span class="note">또는 눌러서 선택 · 올리면 파일 구성을 읽고 새 대시보드로 이동(수 초 소요)</span>
+          <input type="file" name="bin" accept=".bin,.BIN,.binx,.BINX,.rda,.rdata,.RData" hidden>
+          <b>BIN / BINX / RDA 파일을 끌어다 놓기</b><span class="note">또는 눌러서 선택 · 올리면 파일 구성을 읽고 새 대시보드로 이동(수 초 소요)</span>
         </label>
       </form>
 

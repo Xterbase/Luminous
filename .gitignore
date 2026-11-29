@@ -62,6 +62,11 @@ LumiGuide_함수흐름도.svg
 # 측정 데이터는 어디에 있든 절대 커밋하지 않는다 (공개 저장소)
 *.bin
 *.BIN
+*.binx
+*.BINX
 *.rda
 *.rdata
 *.RData
+
+# 로컬 시연용 실행 명령어 
+local_test*
