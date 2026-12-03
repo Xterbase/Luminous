@@ -27,7 +27,7 @@ R은 그래프를 그림이 아니라 데이터(JSON)로 넘기고 브라우저�
 
 | 구성 | 위치 | 상태 |
 |---|---|---|
-| ① 로드 | `R/01_load.R` | BIN/RDA 읽기, single-grain·single-aliquot 자동 판별 |
+| ① 로드 | `R/01_load.R` | BIN/BINX/RDA 읽기, single-grain·single-aliquot 자동 판별 |
 | ② 신호 | `R/02_signal.R` | POSITION(+GRAIN)별 record, 신호 곡선 데이터 |
 | ③ SAR | `R/03_sar.R` | 분석 단위별 De·QC 분류, single-grain / single-aliquot 모드, 진행률 파일 |
 | ④ 분포 진단 | `R/04_distribution.R` | 과분산·왜도·FMM BIC, 방사형 그래프 좌표 |

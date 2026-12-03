@@ -14,6 +14,7 @@
 #
 # 동작(args):
 #   inspect        path
+#   records        path, offset?, limit?, columns?   (레코드 표 한 페이지: BIN 머리 필드 전체 중 고른 열)
 #   curve          path, position, record_index, grain?, mode?
 #   sar            path, positions, signal_integral, background_integral, mode?, seed?, progress_file?
 #   dose_response  path, position, signal_integral, background_integral, grain?, mode?, seed?
@@ -37,21 +38,33 @@ suppressPackageStartupMessages({
   if (is.null(args[[name]])) default else args[[name]]
 }
 
+# 레코드 표: BIN 머리 필드 전체(열 이름 소문자) + record_index.
+# record_index = 분석 단위(POSITION, single-grain이면 +GRAIN) 안에서의 순번.
+# .position_records()가 metadata 순서로 record를 꺼내므로 같은 번호 체계다.
+# 값은 read_BIN2R이 읽은 그대로. SEL은 Luminescence의 선택 표시(파일 필드 아님)라 뺀다.
+.record_table <- function(meta) {
+  unit_key <- paste(meta$POSITION, meta$GRAIN)
+  record_index <- ave(seq_len(nrow(meta)), unit_key, FUN = seq_along)
+  cols <- setdiff(colnames(meta), "SEL")
+  records <- data.frame(record_index = record_index, meta[, cols, drop = FALSE])
+  names(records) <- tolower(names(records))
+  records
+}
+
+# inspect가 화면에 싣는 레코드 열: 곡선 고르기·SAR 단위 찾기에 쓰는 것만.
+# 단일 알갱이 BINX는 레코드가 수만 개(실측 57,600개)라 전체 필드(약 80열)를 실으면
+# inspect.json이 70MB가 되어 PHP 메모리(기본 128MB)를 넘고 브라우저도 멈춘다.
+# 나머지 필드는 records 동작으로 표 한 페이지씩 받는다.
+.INSPECT_COLS <- c("record_index", "position", "grain", "ltype", "dtype", "npoints", "irr_time", "temperature")
+.RECORDS_MAX_LIMIT <- 1000L
+
 .ACTIONS <- list(
   inspect = function(a) {
     info <- inspect_positions(a$path)
     meta <- load_bin_data(a$path)$metadata
 
-    # record_index = 분석 단위(POSITION, single-grain이면 +GRAIN) 안에서의 순번.
-    # .position_records()가 metadata 순서로 record를 꺼내므로 같은 번호 체계다.
-    unit_key <- paste(meta$POSITION, meta$GRAIN)
-    record_index <- ave(seq_len(nrow(meta)), unit_key, FUN = seq_along)
-
-    # BIN 머리 필드를 모두 넘긴다(업로드 탭에서 Analyst처럼 열을 골라 보기). 값은 read_BIN2R이 읽은 그대로.
-    # SEL은 Luminescence의 선택 표시(파일 필드 아님), 내부 열이라 뺀다.
-    cols <- setdiff(colnames(meta), "SEL")
-    records <- data.frame(record_index = record_index, meta[, cols, drop = FALSE])
-    names(records) <- tolower(names(records))
+    all_records <- .record_table(meta)
+    records <- all_records[, intersect(.INSPECT_COLS, names(all_records)), drop = FALSE]
 
     # 파일 머리 정보(시료명·측정자·측정일 등): 샘플 목록에 보여 준다. 값이 여럿이면 모두.
     # BIN의 DATE는 ddmmyy 문자열이다. 읽을 수 없으면 null.
@@ -72,6 +85,8 @@ suppressPackageStartupMessages({
       positions = .arr(info$positions),
       grains = data.frame(position = info$grain_position, grain = info$grain),
       record_types = .arr(info$record_types),
+      # 레코드 표에서 고를 수 있는 열(records 동작이 주는 필드)
+      record_fields = .arr(names(all_records)),
       header = list(
         sample = distinct("SAMPLE"), comment = distinct("COMMENT"), user = distinct("USER"),
         sequence = distinct("SEQUENCE"), lightsource = distinct("LIGHTSOURCE"),
@@ -79,6 +94,23 @@ suppressPackageStartupMessages({
       ),
       records = records
     )
+  },
+
+  # 레코드 표 한 페이지. offset은 0부터, limit은 최대 .RECORDS_MAX_LIMIT.
+  # columns를 주면 그 열만(없는 이름은 무시), 없으면 전체. record_index는 항상 넣는다.
+  records = function(a) {
+    all_records <- .record_table(load_bin_data(a$path)$metadata)
+    total <- nrow(all_records)
+    offset <- as.integer(.opt(a, "offset", 0L))
+    limit <- as.integer(.opt(a, "limit", 200L))
+    if (length(offset) != 1 || is.na(offset) || offset < 0) stop("offset은 0 이상의 정수여야 합니다.")
+    if (length(limit) != 1 || is.na(limit) || limit < 1 || limit > .RECORDS_MAX_LIMIT) {
+      stop("limit은 1~", .RECORDS_MAX_LIMIT, " 사이의 정수여야 합니다.")
+    }
+    cols <- names(all_records)
+    if (!is.null(a$columns)) cols <- c("record_index", intersect(setdiff(as.character(a$columns), "record_index"), cols))
+    rows <- if (offset < total) seq(offset + 1L, min(total, offset + limit)) else integer(0)
+    list(total = total, offset = offset, columns = .arr(cols), rows = all_records[rows, cols, drop = FALSE])
   },
 
   curve = function(a) {

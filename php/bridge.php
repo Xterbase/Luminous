@@ -127,3 +127,64 @@ function run_r(string $action, array $args, string $work_dir, ?string $keep_as =
 
     return $result;
 }
+
+// ---- 오래 걸리는 계산(단일 알갱이 SAR)은 백그라운드 작업으로 돌린다.
+//
+// 단일 알갱이 BINX 하나에 알갱이가 수천 개라 SAR이 수 분 걸린다(실측 3,600개 약 2.5분).
+// 요청 하나로 기다리면 PHP 실행 한도와 nginx/Apache의 응답 대기 한도(기본 60초)에 끊긴다.
+// 그래서 Rscript를 띄워 두고 바로 작업 id를 돌려주며, 브라우저가 job 동작으로 진행률을 묻는다.
+// 파일: {샘플}/jobs/{id}.in.json(입력) · .json(출력) · .progress.json(R이 쓰는 진행률) · .job.json(결과 기록 이름, pid)
+
+function job_path(string $dir, string $job, string $suffix): string
+{
+    return $dir . '/jobs/' . $job . $suffix;
+}
+
+function start_r_job(string $action, array $args, string $dir, ?string $keep_as): array
+{
+    if (!is_dir($dir . '/jobs') && !@mkdir($dir . '/jobs', 0775, true)) {
+        return ['ok' => false, 'error' => '작업 폴더를 만들지 못함. 웹 서버 계정의 outputs/ 쓰기 권한 확인 필요.'];
+    }
+    $job = $action . '-' . date('His') . '-' . bin2hex(random_bytes(4));
+    $in = job_path($dir, $job, '.in.json');
+    $out = job_path($dir, $job, '.json');
+    $args['progress_file'] = job_path($dir, $job, '.progress.json');   // 서버가 정한 경로(브라우저가 정하지 못함)
+    file_put_contents($in, json_encode(['action' => $action, 'args' => $args], JSON_UNESCAPED_UNICODE));
+
+    // nohup + &: 요청이 끝나도 R이 계속 돈다. echo $!로 pid를 받아 죽었는지 확인할 때 쓴다.
+    $cmd = 'nohup ' . escapeshellarg(RSCRIPT) . ' ' . escapeshellarg(ROOT . '/R/run.R') . ' '
+        . escapeshellarg($in) . ' ' . escapeshellarg($out) . ' > ' . escapeshellarg(job_path($dir, $job, '.log'))
+        . ' 2>&1 & echo $!';
+    $pid = (int) trim((string) shell_exec($cmd));
+    file_put_contents(job_path($dir, $job, '.job.json'), json_encode(['action' => $action, 'keep_as' => $keep_as, 'pid' => $pid, 'started' => time()]));
+
+    return ['ok' => true, 'action' => $action, 'job' => $job];
+}
+
+// 작업 상태. 끝났으면 run.R 출력 그대로(결과 기록 이름이 있으면 샘플 폴더에 남김), 아니면 진행률.
+function r_job_status(string $dir, string $job): array
+{
+    if (!preg_match('/^[a-z_]+-[0-9]{6}-[0-9a-f]{8}$/', $job) || !is_file(job_path($dir, $job, '.job.json'))) {
+        return ['ok' => false, 'error' => '작업을 찾을 수 없음.'];
+    }
+    $info = read_json(job_path($dir, $job, '.job.json'));
+    $out = job_path($dir, $job, '.json');
+
+    if (is_file($out)) {
+        $result = read_json($out) ?? ['ok' => false, 'error' => 'R 출력 JSON 읽기 실패.'];
+        if ($info['keep_as'] ?? null) {
+            copy($out, $dir . '/' . $info['keep_as']);   // 마지막 결과를 sar.json 등으로 남긴다(같은 작업을 다시 물어도 되게 copy)
+        }
+        return $result;
+    }
+
+    $p = read_json(job_path($dir, $job, '.progress.json')) ?? ['done' => 0, 'total' => null];
+    // R이 출력 없이 죽었는지(메모리 부족 등). 확인할 방법이 없는 서버면 계속 진행 중으로 본다.
+    $pid = (int) ($info['pid'] ?? 0);
+    $alive = $pid <= 0 || (function_exists('posix_kill') ? posix_kill($pid, 0) : (is_dir('/proc') ? is_dir('/proc/' . $pid) : true));
+    if (!$alive && !is_file($out)) {
+        $log = is_file(job_path($dir, $job, '.log')) ? array_slice(file(job_path($dir, $job, '.log'), FILE_IGNORE_NEW_LINES), -3) : [];
+        return ['ok' => false, 'error' => 'R 작업이 결과 없이 끝남: ' . implode(' / ', $log)];
+    }
+    return ['ok' => true, 'action' => 'job', 'running' => true, 'done' => $p['done'] ?? 0, 'total' => $p['total'] ?? null];
+}

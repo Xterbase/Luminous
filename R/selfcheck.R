@@ -193,8 +193,20 @@ r <- call_run("inspect", list(path = fixture))
 stopifnot(
   "inspect 성공" = r$ok && r$status == 0,
   "records 표" = length(r$result$records) == nrow(CWOSL.SAR.Data@METADATA),
-  "positions 배열" = length(r$result$positions) == 24
+  "positions 배열" = length(r$result$positions) == 24,
+  "inspect 레코드는 필요한 열만" = !("fname" %in% names(r$result$records[[1]])) &&
+    "fname" %in% unlist(r$result$record_fields)
 )
+
+# records: 레코드 표 한 페이지(고른 열 + record_index). 마지막 페이지는 남은 만큼만.
+n_rec <- nrow(CWOSL.SAR.Data@METADATA)
+r <- call_run("records", list(path = fixture, offset = n_rec - 3, limit = 200, columns = c("position", "fname")))
+stopifnot(
+  "records 페이지" = r$ok && r$result$total == n_rec && length(r$result$rows) == 3,
+  "records 고른 열" = identical(names(r$result$rows[[1]]), c("record_index", "position", "fname"))
+)
+r <- call_run("records", list(path = fixture, limit = 5000))
+stopifnot("records limit 상한" = !r$ok && grepl("limit", r$error))
 
 r <- call_run("curve", list(path = fixture, position = 1, record_index = 2))
 stopifnot("curve 데이터" = r$ok && length(r$result$x) == length(r$result$y) && length(r$result$x) > 1)

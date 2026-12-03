@@ -48,6 +48,18 @@ async function api(action, args) {
     return j;
   } finally { busy(-1); }
 }
+// 백그라운드 작업(SAR): 시작 응답의 job id로 1초마다 진행률을 묻고, 끝나면 run.R 출력을 돌려준다.
+// 단일 알갱이 파일은 수 분 걸려, 요청 하나로 기다리면 서버의 응답 대기 한도에 끊긴다.
+async function apiJob(action, args, onProgress) {
+  const start = await api(action, args);
+  if (!start.job) return start;   // 작업으로 돌리지 않는 서버(예전 api.php)면 결과가 바로 온다
+  for (;;) {
+    await new Promise(r => setTimeout(r, 1000));
+    const j = await api('job', { job: start.job });
+    if (!j.running) return j;
+    onProgress?.(j.done, j.total);
+  }
+}
 // 곡선·선량-반응은 같은 조건이면 결과가 같으므로 한 번만 부른다(실패하면 다시 부를 수 있게 지움).
 const cache = new Map();
 function cached(action, args) {
@@ -256,7 +268,8 @@ const byDisc = {};
 I.grains.forEach(g => (byDisc[g.position] ??= []).push(g.grain));
 const recsOf = (p, g) => I.records.filter(r => r.position == p && r.grain == g);
 const firstOsl = (p, g) => recsOf(p, g).find(r => r.ltype !== 'TL');   // SAR의 자연 신호(첫 OSL/IRSL 측정)
-const NCH = Math.max(...I.records.filter(r => r.ltype !== 'TL').map(r => r.npoints));
+// 전개 연산자(Math.max(...))는 인자 수 한도(Safari 약 6.5만)에 걸리므로 reduce로 구한다. 레코드가 수만 개일 수 있다.
+const NCH = I.records.reduce((m, r) => r.ltype !== 'TL' && r.npoints > m ? r.npoints : m, 0);
 
 // 마지막 De 계산: { mode, sig, bg, sar, dec, age, meta }. dec[i] = 단위 i의 최종 판정(true = Accept).
 // 처음엔 자동 QC 판정을 그대로 쓰고, Accept/Reject 버튼으로 바꾼다. 다시 계산하면 새 자동 판정으로 초기화.
@@ -307,19 +320,41 @@ function renderFile() {
   if (arr(I.ignored_objects).length) $('facts').append(el('p', `RDA 안의 다른 객체 ${arr(I.ignored_objects).join(', ')}는 사용하지 않음.`, 'note'));
 
   // Analyst처럼 표시할 열을 아래 상자에서 골라 레코드 표에 붙인다. 파일에 없는 필드(예전 inspect.json)는 목록에서 뺀다.
+  // 고를 수 있는 열 = 파일에 있는 BIN 필드(inspect의 record_fields). 예전 inspect.json은 레코드에 필드가 다 들어 있다.
+  const fields = new Set(I.record_fields ? arr(I.record_fields) : Object.keys(I.records[0] || {}));
   const pick = $('cols'), on = new Set(['position', 'grain']);
-  COLS.filter(([k]) => k in I.records[0] && (SG || k !== 'grain')).forEach(([k, name]) => {
+  COLS.filter(([k]) => fields.has(k) && (SG || k !== 'grain')).forEach(([k, name]) => {
     const c = el('input'), l = el('label'); c.type = 'checkbox'; c.checked = on.has(k); c.dataset.k = k;
     c.onchange = () => { c.checked ? on.add(k) : on.delete(k); drawRecs(); };
     l.append(c, name); pick.append(l);
   });
   $('colsNone').onclick = () => { on.clear(); pick.querySelectorAll('input').forEach(c => { c.checked = false; }); drawRecs(); };
-  // shortcut: 레코드 전부를 DOM에 그림(882개는 즉시), 수만 개 파일이면 페이지 나눔이 필요
-  function drawRecs() {
-    const cols = [['record_index', 'Rec.#'], ...COLS.filter(([k]) => on.has(k))], t = $('discs'), h = el('tr');
+
+  // 레코드 표는 페이지로 나눠 그린다. 단일 알갱이 BINX는 레코드가 수만 개라 한 번에 DOM에 넣으면 브라우저가 멈춘다.
+  // 고른 열이 모두 화면에 실린 레코드(I.records)에 있으면 바로 그리고, 아니면 R(records 동작)에서 그 페이지만 받는다.
+  const PAGE = 200, total = I.records.length;
+  let page = 0, recToken = 0;
+  async function drawRecs() {
+    const cols = [['record_index', 'Rec.#'], ...COLS.filter(([k]) => on.has(k))], t = $('discs'), h = el('tr'), token = ++recToken;
+    const from = page * PAGE, keys = cols.slice(1).map(([k]) => k);
+    let rows;
+    if (keys.every(k => k in (I.records[0] || {}))) rows = I.records.slice(from, from + PAGE);
+    else {
+      $('recPage').textContent = '불러오는 중…';
+      try { rows = arr((await cached('records', { offset: from, limit: PAGE, columns: keys })).result.rows); }
+      catch (e) { if (token === recToken) $('recPage').textContent = '레코드를 불러오지 못함: ' + e.message; return; }
+      if (token !== recToken) return;
+    }
     cols.forEach(([, name]) => h.append(el('th', name))); t.replaceChildren(h);
-    I.records.forEach((rec, i) => { const r = el('tr'); cols.forEach(([k]) => r.append(el('td', k === 'record_index' ? i + 1 : rec[k] ?? '—'))); t.append(r); });
+    // Rec.# = 파일 안의 순번(분석 단위 안 순번인 record_index와 다름)
+    rows.forEach((rec, i) => { const r = el('tr'); cols.forEach(([k]) => r.append(el('td', k === 'record_index' ? from + i + 1 : rec[k] ?? '—'))); t.append(r); });
+    const last = Math.max(0, Math.ceil(total / PAGE) - 1);
+    $('recPage').textContent = `${(from + 1).toLocaleString()}–${Math.min(total, from + PAGE).toLocaleString()} / ${total.toLocaleString()}개`;
+    $('recPrev').disabled = page === 0; $('recNext').disabled = page >= last;
+    $('recPager').hidden = last === 0;
   }
+  $('recPrev').onclick = () => { page--; drawRecs(); };
+  $('recNext').onclick = () => { page++; drawRecs(); };
   drawRecs();
 }
 // 표에 붙일 수 있는 열: Analyst의 Display Information 목록과 같은 이름·순서. 값은 inspect records의 BIN 필드(read_BIN2R) 그대로.
@@ -433,9 +468,11 @@ $('runForm').onsubmit = async e => {
 
   $('runBtn').disabled = true;
   clearTimeout(ageTimer); ageToken++;   // 이전 결과의 판정 변경으로 대기 중인 모델 계산은 버린다
-  const t0 = Date.now(), tick = setInterval(() => { $('runStatus').textContent = `De 계산 중 · ${Math.round((Date.now() - t0) / 1000)}초`; }, 500);
+  let prog = '';
+  const t0 = Date.now(), tick = setInterval(() => { $('runStatus').textContent = `De 계산 중${prog} · ${Math.round((Date.now() - t0) / 1000)}초`; }, 500);
   try {
-    const s = await api('sar', { positions: arr(I.positions), signal_integral: sig, background_integral: bg, mode });
+    const s = await apiJob('sar', { positions: arr(I.positions), signal_integral: sig, background_integral: bg, mode },
+      (done, total) => { if (total) prog = ` · ${done.toLocaleString()}/${total.toLocaleString()} 단위`; });
     const dec = s.result.units.map(AUTO);
     run = { mode, sig, bg, sar: s.result, dec, age: null, meta: s.meta };
     run.age = await ageModel();
