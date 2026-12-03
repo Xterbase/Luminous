@@ -146,10 +146,22 @@ load_bin_data <- function(path) {
   # 5. BIN 파일 로딩
   # ------------------------------------------------------------
   if (ext %in% c("bin", "binx")) {  # read_BIN2R는 BINX도 읽는다
-    bin_data <- read_BIN2R(
-      file = normalized_path,
-      verbose = FALSE
-    )
+    # 웹 요청마다 새 R 프로세스라 메모리 캐시가 남지 않는다. 파싱 결과를 파일 옆
+    # 숨김 .rds로 남겨 다음 요청은 readRDS로 읽는다(실측 77MB BINX: 4.7초 → 0.1초).
+    # 키(경로+mtime+size)를 같이 저장해 원본이 바뀌면 다시 파싱한다.
+    rds_path <- file.path(dirname(normalized_path), paste0(".", file_name, ".rds"))
+    disk <- if (file.exists(rds_path)) tryCatch(readRDS(rds_path), error = function(e) NULL)
+
+    if (identical(disk$key, cache_key) && inherits(disk$data, "Risoe.BINfileData")) {
+      bin_data <- disk$data
+    } else {
+      bin_data <- read_BIN2R(
+        file = normalized_path,
+        verbose = FALSE
+      )
+      # 폴더에 쓸 수 없으면 캐시 없이 진행한다(결과는 같고 느릴 뿐).
+      try(saveRDS(list(key = cache_key, data = bin_data), rds_path), silent = TRUE)
+    }
 
     object_name <- "read_BIN2R_result"
   }

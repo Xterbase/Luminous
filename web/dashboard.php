@@ -70,6 +70,7 @@ if ($meta === null || $inspect === null) {
       <div class="card facts" id="facts"></div>
       <h3>레코드 목록</h3>
       <div class="tablewrap"><table id="discs"></table></div>
+      <div class="row" id="recPager" hidden><button class="btn" type="button" id="recPrev">이전</button><span class="note" id="recPage"></span><button class="btn" type="button" id="recNext">다음</button></div>
       <div class="card cols">
         <div class="headrow"><span class="note">표시할 열 · 체크하면 표에 추가</span><button class="btn" type="button" id="colsNone">전체 선택 해제</button></div>
         <div id="cols"></div>
