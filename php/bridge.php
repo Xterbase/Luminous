@@ -172,10 +172,16 @@ function r_job_status(string $dir, string $job): array
 
     if (is_file($out)) {
         $result = read_json($out) ?? ['ok' => false, 'error' => 'R 출력 JSON 읽기 실패.'];
-        if ($info['keep_as'] ?? null) {
-            copy($out, $dir . '/' . $info['keep_as']);   // 마지막 결과를 sar.json 등으로 남긴다(같은 작업을 다시 물어도 되게 copy)
-        }
+        // 결과는 sar.json 등으로 남기고 작업 파일은 정리한다(실행마다 수 MB가 쌓이지 않게). 로그·.job.json은 기록으로 둔다.
+        $keep = $info['keep_as'] ?? null;
+        $keep ? rename($out, $dir . '/' . $keep) : unlink($out);
+        @unlink(job_path($dir, $job, '.in.json'));
+        @unlink(job_path($dir, $job, '.progress.json'));
+        file_put_contents(job_path($dir, $job, '.job.json'), json_encode($info + ['finished' => time()]));
         return $result;
+    }
+    if (isset($info['finished'])) {
+        return ['ok' => false, 'error' => '이미 끝난 작업. 결과는 샘플 폴더에 저장됨.'];
     }
 
     $p = read_json(job_path($dir, $job, '.progress.json')) ?? ['done' => 0, 'total' => null];
