@@ -398,7 +398,7 @@ function markStale() {
 
 // ---- SAR 설정(Analyst의 Curve Fitting 메뉴 + Parameters · Error Calculations · Acceptance Criteria)
 // R(03_sar.R의 .SAR_OPTION_DEFAULTS)로 그대로 넘긴다. 기준을 끄면 null(= R에서 NA, 판정 안 함).
-const OPT_DEFAULT = { fit_method: 'EXP', force_origin: false, include_repeated: true, use_prev_bg: false,
+const OPT_DEFAULT = { fit_method: 'EXP', fit_weighting: 'luminescence', force_origin: false, include_repeated: true, use_prev_bg: false,
   measurement_error: 0, de_error: 'mc', n_mc: 100, fit_error: true, consider_uncertainties: false,
   recycling_ratio: 10, testdose_error: 10, palaeodose_error: 10, recuperation_rate: 10, recuperation_reference: 'natural',
   exceed_max_regpoint: true, tn_3sigma: false };
@@ -409,7 +409,7 @@ const FLAGS = { force_origin: 'optOrigin', include_repeated: 'optRepeated', use_
   consider_uncertainties: 'optUseErr', tn_3sigma: 'optTn3', exceed_max_regpoint: 'optExceed' };
 const numOr = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
 function readOpts() {
-  const o = { fit_method: $('optFit').value, measurement_error: numOr('optMeasErr', 0),
+  const o = { fit_method: $('optFit').value, fit_weighting: $('optWeight').value, measurement_error: numOr('optMeasErr', 0),
     de_error: document.querySelector('input[name=optDeErr]:checked').value, n_mc: Math.round(numOr('optNmc', 100)),
     recuperation_reference: $('optRecupRef').value };
   Object.entries(FLAGS).forEach(([k, id]) => { o[k] = $(id).checked; });
@@ -417,7 +417,7 @@ function readOpts() {
   return o;
 }
 function writeOpts(o) {
-  $('optFit').value = o.fit_method; $('optMeasErr').value = o.measurement_error; $('optNmc').value = o.n_mc;
+  $('optFit').value = o.fit_method; $('optWeight').value = o.fit_weighting; $('optMeasErr').value = o.measurement_error; $('optNmc').value = o.n_mc;
   $('optRecupRef').value = o.recuperation_reference;
   document.querySelectorAll('input[name=optDeErr]').forEach(r => { r.checked = r.value === o.de_error; });
   Object.entries(FLAGS).forEach(([k, id]) => { $(id).checked = o[k]; });
@@ -438,7 +438,7 @@ function optSummary(o) {
   const crit = [['Recycling', o.recycling_ratio], ['Test dose error', o.testdose_error], ['Palaeodose error', o.palaeodose_error],
     [`Recup. (${RECUP_LABEL[o.recuperation_reference]})`, o.recuperation_rate]]
     .map(([k, v]) => `${k} ${v == null ? '끔' : v + '%'}`);
-  return [`적합 ${o.fit_method}` + (o.force_origin ? '(원점 통과)' : '') + (o.include_repeated ? '' : ' · 반복점 제외') + (o.use_prev_bg ? ' · Prev. BG' : ''),
+  return [`적합 ${o.fit_method}` + (o.fit_weighting === 'analyst' ? '(1/σ²)' : '') + (o.force_origin ? '(원점 통과)' : '') + (o.include_repeated ? '' : ' · 반복점 제외') + (o.use_prev_bg ? ' · Prev. BG' : ''),
     `De 오차 ${DE_ERR_LABEL[o.de_error]}` + (o.de_error === 'mc' ? ` ${o.n_mc}회` : (o.fit_error ? ' + 적합 오차' : '')),
     `Measurement error ${o.measurement_error}%`, ...crit,
     o.consider_uncertainties ? 'Use errors 켬' : 'Use errors 끔', o.tn_3sigma ? 'Tn 3σ 켬' : 'Tn 3σ 끔',
@@ -446,6 +446,13 @@ function optSummary(o) {
 }
 document.querySelectorAll('#sarset input, #sarset select').forEach(e => e.addEventListener('change', () => { syncOpts(); markStale(); }));
 $('optReset').onclick = () => { writeOpts(OPT_DEFAULT); markStale(); };
+// 연구원분께 보낸 Analyst 스크린샷(bin.BIN)의 설정: Linear, 반복점 미사용, Measurement error 2.5%, Monte Carlo 끔 +
+// Incorporate error, Use errors 켬, Recycling 10%, Test dose error 10%, Palaeodose·Recup. 끔(값 10·5), Tn 3σ 켬.
+// Analyst에는 'De > 최대 재생 선량' 기준이 없어 끈다.
+const OPT_ANALYST = { ...OPT_DEFAULT, fit_method: 'LIN', fit_weighting: 'analyst', include_repeated: false, measurement_error: 2.5,
+  de_error: 'interpolate', fit_error: true, consider_uncertainties: true, recycling_ratio: 10, testdose_error: 10,
+  palaeodose_error: null, recuperation_rate: null, tn_3sigma: true, exceed_max_regpoint: false };
+$('optAnalyst').onclick = () => { writeOpts(OPT_ANALYST); $('optPalaeo').value = 10; $('optRecup').value = 5; markStale(); };
 syncOpts();
 selPos.onchange = fillGrains; selGrain.onchange = fillRecs; selRec.onchange = showSignal;
 ['sig1', 'sig2', 'bg1', 'bg2'].forEach((id, k, ids) => {
@@ -607,7 +614,7 @@ function renderSarDetail(d, err) {
   $('lxtxNote').textContent = '· Lx/Tx = (Signal − BG) / (Test Signal − Test BG)';
 
   const o = d.options, F = d.fit_detail;
-  box.append(el('p', `Curve fitting: ${d.fit}` + (o.force_origin ? ' · 원점 통과' : ''), 'axis'), el('p', FIT_EQ[d.fit] || d.formula || '', 'eq'));
+  box.append(el('p', `Curve fitting: ${d.fit}` + (o.fit_weighting === 'analyst' ? ' · 1/σ² 가중' : ' · Luminescence 가중') + (o.force_origin ? ' · 원점 통과' : ''), 'axis'), el('p', FIT_EQ[d.fit] || d.formula || '', 'eq'));
   const dl = el('dl');
   const row = (k, v) => dl.append(el('dt', k), el('dd', v));
   if (F) {
@@ -624,7 +631,8 @@ function renderSarDetail(d, err) {
   row2('Recycling', arr(d.recycling).length ? arr(d.recycling).map(r => `${fmt(r.ratio, 2)} ± ${fmt(r.error, 2)} (${r.label})`).join(', ') : '반복점 없음');
   row2('Recuperation', arr(d.recuperation).length ? arr(d.recuperation).map(r => `${fmt(r.percent, 1)} ± ${fmt(r.error, 1)}% (${r.label})`).join(', ') : '0 선량점 없음');
   box.append(el('p', '결과', 'axis'), res);
-  box.append(el('p', '평균 편차 = √(Σ(예측 − 측정)²/n), Duller 2007 식 7. Reduced χ² = Σ((측정 − 예측)/오차)²/(n − 계수 수). 회색 행 = 적합에서 뺀 점.', 'note'));
+  box.append(el('p', '평균 편차 = √(Σ(예측 − 측정)²/n), Duller 2007 식 7. Analyst의 Average error in fit과 값이 다를 수 있음(식 확인 중).', 'note'),
+    el('p', 'Reduced χ² = Σ((측정 − 예측)/오차)²/(n − 계수 수). 회색 행 = 적합에서 뺀 점. 계수 오차는 잔차로 키우지 않은 값(1/σ² 가중일 때).', 'note'));
 }
 
 function drawHist(u) {

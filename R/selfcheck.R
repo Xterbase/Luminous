@@ -118,6 +118,14 @@ stopifnot(
   "Prev. BG: Tx 배경 = Lx 배경" = all(abs(pb$points$test_bg - pb$points$bg) < 1e-9)
 )
 
+# 1/σ² 가중(Analyst식) 적합: 식마다 계산되고, Monte Carlo 오차도 이 적합으로 구한다
+for (m in c("LIN", "QDR", "EXP", "EXP+LIN", "EXP+EXP")) {
+  aw <- get_dose_response(fixture, 1, "1:2", "900:1000", options = list(fit_method = m, fit_weighting = "analyst", n_mc = 20))
+  stopifnot("1/σ² 적합 De" = is.finite(aw$de) && aw$de > 1000 && aw$de < 2500,
+            "1/σ² 적합 MC 오차" = is.finite(aw$de_error) && aw$de_error > 0,
+            "적합 곡선이 De에서 Ln/Tn(1/σ²)" = abs(approx(aw$curve_x, aw$curve_y, aw$de)$y - aw$points$lxtx[1]) / aw$points$lxtx[1] < 0.01)
+}
+
 expect_error(.sar_options(list(fit_method = "GOK")), "다음 중 하나")
 expect_error(.sar_options(list(nope = 1)), "알 수 없는 SAR 옵션")
 
@@ -193,6 +201,28 @@ for (case in sg_cases) {
   )
 
   cat("[OK]", case$file, "A/B\n")
+}
+
+# Analyst 스크린샷 재현(bin.BIN 디스크 1 알갱이 70, 적분 6:10 / 81:100, Measurement error 2.5%,
+# Linear, 반복점 미사용): Analyst 값 Natural Lx/Tx 3.508 ± 0.126, BG 82.0, De 2361.44 s, Reduced chi^2 46.44, b 오차 2.44e-5.
+# 1/σ² 가중 적합이 이 값을 재현한다(Luminescence 가중으로는 De ~2575 s).
+f <- file.path(here, "..", "test_data", "bin.BIN")
+if (file.exists(f)) {
+  an <- get_dose_response(f, 1, "6:10", "81:100", grain = 70, mode = "single_grain",
+                          options = list(fit_method = "LIN", fit_weighting = "analyst", include_repeated = FALSE,
+                                         measurement_error = 2.5, de_error = "interpolate"))
+  b_row <- an$fit_detail$params[an$fit_detail$params$name == "b", ]
+  stopifnot(
+    "Analyst Natural 3.508 ± 0.126" = abs(an$points$lxtx[1] - 3.508) < 5e-4 && abs(an$points$lxtx_error[1] - 0.126) < 5e-4,
+    "Analyst BG 82.0" = abs(an$points$bg[1] - 82.0) < 0.05,
+    "Analyst De 2361.44" = abs(an$de - 2361.44) < 0.5,
+    "Analyst Reduced chi^2 46.44" = abs(an$fit_detail$reduced_chi2 - 46.44) < 0.2,
+    "Analyst b 1.48e-3 ± 2.44e-5" = abs(b_row$estimate - 1.48e-3) < 1e-5 && abs(b_row$std_error - 2.44e-5) < 1e-7,
+    "반복점은 적합에서 제외" = identical(an$points$used[an$points$repeated], c(FALSE, FALSE))
+  )
+  cat("[OK] Analyst 스크린샷 재현\n")
+} else {
+  cat("[SKIP] Analyst 스크린샷 재현(bin.BIN 없음)\n")
 }
 
 # ------------------------------------------------------------

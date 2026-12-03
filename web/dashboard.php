@@ -113,6 +113,10 @@ if ($meta === null || $inspect === null) {
                 <option value="EXP+LIN">Exponential + linear</option>
                 <option value="EXP+EXP">Sum of two exponentials</option>
               </select></label>
+              <label>가중치 <select id="optWeight">
+                <option value="luminescence" selected>Luminescence (1/σ 정규화)</option>
+                <option value="analyst">Analyst (1/σ², 카이제곱 최소화)</option>
+              </select></label>
               <label class="chk"><input type="checkbox" id="optOrigin">Force growth curve through origin</label>
               <label class="chk"><input type="checkbox" id="optRepeated" checked>Use recycled points for fitting</label>
               <label class="chk"><input type="checkbox" id="optPrevBg">Use prev. BG for test dose</label>
@@ -137,11 +141,13 @@ if ($meta === null || $inspect === null) {
             </fieldset>
           </div>
           <p class="note">설정을 바꾸고 De 계산을 누르면 모든 단위를 다시 계산하고 Accept/Reject를 다시 판정함.</p>
+          <p class="note">가중치: Analyst는 1/σ²로 적합함(스크린샷 알갱이에서 De 2361.44 s 재현). Luminescence 기본은 1/σ 정규화라 De가 달라질 수 있음.</p>
           <p class="note">Measurement error는 L과 T 측정 각각에 더함(Duller 2007). Analyst와 같은 방식.</p>
           <p class="note">Monte Carlo를 끄면 De 오차 = Ln/Tn ± 오차를 적합 곡선에 내린 범위의 절반. Incorporate error는 평균 편차(Duller 2007 식 7)를 더함.</p>
           <div class="row" style="margin:0">
             <button type="submit" class="btn primary" id="runBtn">De 계산</button>
             <button type="button" class="btn" id="optReset">설정 기본값으로</button>
+            <button type="button" class="btn" id="optAnalyst" title="연구원분께 보낸 Analyst 스크린샷의 설정값">Analyst 스크린샷 설정으로</button>
             <span class="note" id="runStatus"></span>
           </div>
         </form>

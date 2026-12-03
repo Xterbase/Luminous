@@ -539,8 +539,8 @@
 
   # 최종 판정: 기준 행 중 하나라도 FAILED면 탈락. De가 없으면 Luminescence 판정(NA) 그대로.
   rc_status <- as.character(get_one("RC.Status"))
-  if (is.na(de)) {
-    rc_status <- NA_character_
+  if (is.na(de) && opt$fit_weighting == "analyst") {
+    rc_status <- "FAILED"   # 1/σ² 적합에서 De(교점)가 없으면 판정할 수 없으므로 탈락
   } else if (!is.na(rc_status)) {
     rc_status <- if (any(rc$Status == "FAILED")) "FAILED" else "OK"
   }
