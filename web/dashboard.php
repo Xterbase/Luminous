@@ -147,7 +147,6 @@ if ($meta === null || $inspect === null) {
           <div class="row" style="margin:0">
             <button type="submit" class="btn primary" id="runBtn">De 계산</button>
             <button type="button" class="btn" id="optReset">설정 기본값으로</button>
-            <button type="button" class="btn" id="optAnalyst" title="연구원분께 보낸 Analyst 스크린샷의 설정값">Analyst 스크린샷 설정으로</button>
             <span class="note" id="runStatus"></span>
           </div>
         </form>

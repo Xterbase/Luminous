@@ -446,13 +446,6 @@ function optSummary(o) {
 }
 document.querySelectorAll('#sarset input, #sarset select').forEach(e => e.addEventListener('change', () => { syncOpts(); markStale(); }));
 $('optReset').onclick = () => { writeOpts(OPT_DEFAULT); markStale(); };
-// 연구원분께 보낸 Analyst 스크린샷(bin.BIN)의 설정: Linear, 반복점 미사용, Measurement error 2.5%, Monte Carlo 끔 +
-// Incorporate error, Use errors 켬, Recycling 10%, Test dose error 10%, Palaeodose·Recup. 끔(값 10·5), Tn 3σ 켬.
-// Analyst에는 'De > 최대 재생 선량' 기준이 없어 끈다.
-const OPT_ANALYST = { ...OPT_DEFAULT, fit_method: 'LIN', fit_weighting: 'analyst', include_repeated: false, measurement_error: 2.5,
-  de_error: 'interpolate', fit_error: true, consider_uncertainties: true, recycling_ratio: 10, testdose_error: 10,
-  palaeodose_error: null, recuperation_rate: null, tn_3sigma: true, exceed_max_regpoint: false };
-$('optAnalyst').onclick = () => { writeOpts(OPT_ANALYST); $('optPalaeo').value = 10; $('optRecup').value = 5; markStale(); };
 syncOpts();
 selPos.onchange = fillGrains; selGrain.onchange = fillRecs; selRec.onchange = showSignal;
 ['sig1', 'sig2', 'bg1', 'bg2'].forEach((id, k, ids) => {
