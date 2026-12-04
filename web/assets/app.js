@@ -507,9 +507,16 @@ $('runForm').onsubmit = async e => {
 
   $('runBtn').disabled = true;
   clearTimeout(ageTimer); ageToken++;   // 이전 결과의 판정 변경으로 대기 중인 모델 계산은 버린다
-  const t0 = Date.now(), tick = setInterval(() => { $('runStatus').textContent = `De 계산 중 · ${Math.round((Date.now() - t0) / 1000)}초`; }, 500);
+  const t0 = Date.now(), prog = { done: 0, total: null };
+  const tick = setInterval(() => {
+    const secs = Math.round((Date.now() - t0) / 1000);
+    $('runStatus').textContent = prog.total ? `De 계산 중 · ${prog.done.toLocaleString()} / ${prog.total.toLocaleString()} 단위 · ${secs}초`
+      : `De 계산 중 · ${secs}초`;
+    $('runProg').value = prog.total ? prog.done / prog.total : 0;
+  }, 500);
+  $('runProg').hidden = false;
   try {
-    const s = await api('sar', { positions: arr(I.positions), signal_integral: sig, background_integral: bg, mode, options: opt });
+    const s = await runSar({ positions: arr(I.positions), signal_integral: sig, background_integral: bg, mode, options: opt }, prog);
     const dec = s.result.units.map(AUTO);
     run = { mode, sig, bg, opt, sar: s.result, dec, age: null, meta: s.meta };
     run.age = await ageModel();
@@ -520,8 +527,22 @@ $('runForm').onsubmit = async e => {
     $('dresult').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     $('runStatus').textContent = 'De 계산 실패: ' + err.message;
-  } finally { clearInterval(tick); $('runBtn').disabled = false; }
+  } finally { clearInterval(tick); $('runBtn').disabled = false; $('runProg').hidden = true; }
 };
+
+// 전체 SAR은 서버 뒤에서 돈다(api.php sar_start). 2초마다 sar_status로 진행(prog.done/total)을 받고, 끝나면 run.R 출력을 돌려준다.
+// 진행 확인이 한두 번 실패해도(일시적 네트워크 문제) 계산은 서버에서 계속되므로 세 번 연속 실패할 때만 멈춘다.
+async function runSar(args, prog) {
+  await api('sar_start', args);
+  for (let miss = 0; ;) {
+    await new Promise(r => setTimeout(r, 2000));
+    let j;
+    try { j = await api('sar_status', {}); miss = 0; } catch (e) { if (++miss >= 3 || /결과 없이/.test(e.message)) throw e; continue; }
+    if (j.state === 'done') { if (!j.run.ok) throw new Error(j.run.error || 'SAR 실패'); return j.run; }
+    if (j.state === 'none') throw new Error('계산 작업을 찾을 수 없음');
+    prog.done = j.done ?? 0; prog.total = j.total ?? null;
+  }
+}
 
 // ---- De 분포: 단위 하나를 고르면 다섯 그래프·지도·표가 함께 바뀐다
 const U = () => run.sar.units;

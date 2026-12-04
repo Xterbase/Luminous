@@ -157,6 +157,7 @@ if ($legacy_big) {
           <div class="row" style="margin:0">
             <button type="submit" class="btn primary" id="runBtn">De 계산</button>
             <button type="button" class="btn" id="optReset">설정 기본값으로</button>
+            <progress id="runProg" max="1" value="0" hidden></progress>
             <span class="note" id="runStatus"></span>
           </div>
         </form>
