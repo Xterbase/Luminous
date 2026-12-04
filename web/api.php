@@ -14,8 +14,8 @@ require __DIR__ . '/../php/bridge.php';
 // 동작 => [허용 args 키, 측정 파일 필요 여부, 결과 기록 파일(null이면 표시용이라 남기지 않음)]
 const ACTIONS = [
     'curve' => [['position', 'record_index', 'grain', 'mode'], true, null],
-    'dose_response' => [['position', 'signal_integral', 'background_integral', 'grain', 'mode', 'seed'], true, null],
-    'sar' => [['positions', 'signal_integral', 'background_integral', 'mode', 'seed'], true, 'sar.json'],
+    'dose_response' => [['position', 'signal_integral', 'background_integral', 'grain', 'mode', 'seed', 'options'], true, null],
+    'sar' => [['positions', 'signal_integral', 'background_integral', 'mode', 'seed', 'options'], true, 'sar.json'],
     'age_model' => [['de', 'de_error', 'sigmab', 'model', 'max_k', 'selection'], false, 'age_model.json'],
 ];
 

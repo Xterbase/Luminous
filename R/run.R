@@ -15,8 +15,11 @@
 # 동작(args):
 #   inspect        path
 #   curve          path, position, record_index, grain?, mode?
-#   sar            path, positions, signal_integral, background_integral, mode?, seed?, progress_file?
-#   dose_response  path, position, signal_integral, background_integral, grain?, mode?, seed?
+#   sar            path, positions, signal_integral, background_integral, mode?, seed?, progress_file?, options?
+#   dose_response  path, position, signal_integral, background_integral, grain?, mode?, seed?, options?
+#                  options = Analyst식 SAR 옵션(적합식·Acceptance criteria·오차 계산). 키와 뜻은
+#                  03_sar.R의 .SAR_OPTION_DEFAULTS. 빠진 키는 기본값, 기준 값이 null이면 그 기준을 끈다.
+#                  실제로 쓴 옵션 전체가 결과의 options에 남는다.
 #   age_model      de, de_error, sigmab, model?, max_k?, selection?
 #                  selection = 단위별 판정 [{position, grain, auto, final}] — 계산에는 쓰지 않고
 #                  결과에 그대로 남긴다(어느 단위를 사람이 뒤집었는지 기록).
@@ -93,19 +96,21 @@ suppressPackageStartupMessages({
       a$path, a$positions, a$signal_integral, a$background_integral,
       mode = .opt(a, "mode", "single_aliquot"),
       seed = .opt(a, "seed", 1L),
-      progress_file = .opt(a, "progress_file")
+      progress_file = .opt(a, "progress_file"),
+      options = .opt(a, "options")
     )
 
     list(
       mode = s$mode,
       seed = s$seed,
+      options = s$options,
       signal_integral = .arr(s$signal_integral),
       background_integral = .arr(s$background_integral),
       n_requested = s$n_requested,
       n_success = s$n_success,
       n_failed = s$n_failed,
       units = data.frame(
-        position = s$position, grain = s$grain, de = s$de, de_error = s$de_error,
+        position = s$position, grain = s$grain, de = s$de, de_error = s$de_error, de_error_mc = s$de_error_mc,
         rc_status = s$rc_status, fit = s$fit, recycling_ratio = s$recycling_ratio,
         recuperation = s$recuperation, warning = s$warning
       ),
@@ -123,7 +128,8 @@ suppressPackageStartupMessages({
       a$path, a$position, a$signal_integral, a$background_integral,
       grain = .opt(a, "grain"),
       mode = .opt(a, "mode", "single_aliquot"),
-      seed = .opt(a, "seed", 1L)
+      seed = .opt(a, "seed", 1L),
+      options = .opt(a, "options")
     )
     d$signal_integral <- .arr(d$signal_integral)
     d$background_integral <- .arr(d$background_integral)

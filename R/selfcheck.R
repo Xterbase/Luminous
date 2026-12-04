@@ -56,6 +56,82 @@ stopifnot("곡선 데이터" = length(curve$x) == length(curve$y) && length(curv
 cat("[OK] single-aliquot 기준선\n")
 
 # ------------------------------------------------------------
+# 1b. Analyst식 SAR 옵션(적합식·Acceptance criteria·오차 계산)
+#     기본 옵션 = 위 기준선 그대로. 옵션마다 값이 실제로 바뀌는지와 계산식을 고정한다.
+# ------------------------------------------------------------
+sar_opt <- function(o, pos = 1:24) run_sar_analysis(fixture, pos, "1:2", "900:1000", options = o)
+
+stopifnot(
+  "기본 옵션 기록" = identical(sar$options, .sar_options()),
+  "기본 De 오차 = Monte Carlo" = all(sar$de_error == sar$de_error_mc, na.rm = TRUE)
+)
+
+lin <- sar_opt(list(fit_method = "LIN"), pos = 1)
+stopifnot(
+  "LIN 적합 기록" = all(lin$fit == "LIN"),
+  "LIN이면 De가 바뀜" = abs(lin$de[1] - sar$de[1]) > 1
+)
+
+# 기준을 끄면(null/NA) 그 기준으로는 탈락하지 않는다: POSITION 22는 재활용비로만 탈락
+off <- sar_opt(list(recycling_ratio = NULL), pos = 22)
+stopifnot(
+  "재활용비 끔 -> POSITION 22 통과" = off$rc_status == "OK",
+  "끈 기준은 NA로 기록" = is.na(off$options$recycling_ratio)
+)
+
+# Measurement error: Lx/Tx 상대오차^2 = 계수오차^2 + 2*ME^2 (Duller 2007, L과 T 각각에 더함)
+d0 <- get_dose_response(fixture, 1, "1:2", "900:1000")
+d1 <- get_dose_response(fixture, 1, "1:2", "900:1000", options = list(measurement_error = 2.5))
+rel0 <- d0$points$lxtx_error / d0$points$lxtx
+rel1 <- d1$points$lxtx_error / d1$points$lxtx
+stopifnot("Measurement error 2.5% 식" = all(abs(rel1^2 - (rel0^2 + 2 * 0.025^2)) < 1e-6))
+
+# 상세(③ Lx/Tx 표, ④ 적합): De가 표와 같고, 적합 계수가 있고, 배경은 신호 채널 수로 환산된 값
+stopifnot(
+  "상세 De = 표" = abs(d0$de - sar$de[1]) < 1e-9 && abs(d0$de_error - sar$de_error[1]) < 1e-9,
+  "Lx/Tx = (Signal-BG)/(Test-TestBG)" = all(abs(d0$points$lxtx -
+    (d0$points$signal - d0$points$bg) / (d0$points$test_signal - d0$points$test_bg)) < 1e-6),
+  "EXP 계수 a, b, c" = identical(d0$fit_detail$params$name, c("a", "b", "c")),
+  "적합 곡선이 De에서 Ln/Tn" = abs(approx(d0$curve_x, d0$curve_y, d0$de)$y - d0$points$lxtx[1]) < 0.01,
+  "재활용비 R5/R1" = d0$recycling$label == "R5/R1" && abs(d0$recycling$ratio - 1.0501) < 1e-3
+)
+
+# Monte Carlo 끔(Analyst 기본): Ln/Tn ± S를 곡선에 내린 범위의 절반. 적합 오차를 빼면 좁아진다.
+ip <- get_dose_response(fixture, 1, "1:2", "900:1000", options = list(de_error = "interpolate"))
+ip0 <- get_dose_response(fixture, 1, "1:2", "900:1000", options = list(de_error = "interpolate", fit_error = FALSE))
+stopifnot(
+  "보간 오차 = 범위의 절반" = abs(ip$de_error - (ip$de_error_upper - ip$de_error_lower) / 2) < 1e-9,
+  "보간이어도 De는 같음" = abs(ip$de - sar$de[1]) < 1e-9,
+  "적합 오차를 더하면 넓어짐" = ip$de_error > ip0$de_error,
+  "Palaeodose error도 보간 오차로" = abs(ip$qc$value[ip$qc$criteria == "Palaeodose error"] - ip$de_error / ip$de) < 1e-9
+)
+
+# % of largest R, Tn 3 sigma, Prev. BG
+lg <- get_dose_response(fixture, 1, "1:2", "900:1000", options = list(recuperation_reference = "largest"))
+tn <- get_dose_response(fixture, 1, "1:2", "900:1000", options = list(tn_3sigma = TRUE))
+pb <- get_dose_response(fixture, 1, "1:2", "900:1000", options = list(use_prev_bg = TRUE))
+stopifnot(
+  "largest R = R4(2550 s)" = lg$recuperation_reference == "R4",
+  "largest R로 판정해도 MC 오차 같음" = abs(lg$de_error - d0$de_error) < 1e-9,
+  "Tn 3 sigma 행" = abs(tn$qc$value[tn$qc$criteria == "Tn > 3 sigma BG"] -
+    (tn$points$test_signal[1] - tn$points$test_bg[1]) / sqrt(tn$points$test_bg[1])) < 1e-6,
+  "Prev. BG: Tx 배경 = Lx 배경" = all(abs(pb$points$test_bg - pb$points$bg) < 1e-9)
+)
+
+# 1/σ² 가중(Analyst식) 적합: 식마다 계산되고, Monte Carlo 오차도 이 적합으로 구한다
+for (m in c("LIN", "QDR", "EXP", "EXP+LIN", "EXP+EXP")) {
+  aw <- get_dose_response(fixture, 1, "1:2", "900:1000", options = list(fit_method = m, fit_weighting = "analyst", n_mc = 20))
+  stopifnot("1/σ² 적합 De" = is.finite(aw$de) && aw$de > 1000 && aw$de < 2500,
+            "1/σ² 적합 MC 오차" = is.finite(aw$de_error) && aw$de_error > 0,
+            "적합 곡선이 De에서 Ln/Tn(1/σ²)" = abs(approx(aw$curve_x, aw$curve_y, aw$de)$y - aw$points$lxtx[1]) / aw$points$lxtx[1] < 0.01)
+}
+
+expect_error(.sar_options(list(fit_method = "GOK")), "다음 중 하나")
+expect_error(.sar_options(list(nope = 1)), "알 수 없는 SAR 옵션")
+
+cat("[OK] SAR 옵션\n")
+
+# ------------------------------------------------------------
 # 2. single-grain 파일: A(grain별)와 B(디스크별, convert_SG2MG)
 #    적분 구간 6:10은 레이저 켜진 뒤 구간이다(앞 5채널은 레이저 꺼짐).
 # ------------------------------------------------------------
@@ -125,6 +201,28 @@ for (case in sg_cases) {
   )
 
   cat("[OK]", case$file, "A/B\n")
+}
+
+# Analyst 스크린샷 재현(bin.BIN 디스크 1 알갱이 70, 적분 6:10 / 81:100, Measurement error 2.5%,
+# Linear, 반복점 미사용): Analyst 값 Natural Lx/Tx 3.508 ± 0.126, BG 82.0, De 2361.44 s, Reduced chi^2 46.44, b 오차 2.44e-5.
+# 1/σ² 가중 적합이 이 값을 재현한다(Luminescence 가중으로는 De ~2575 s).
+f <- file.path(here, "..", "test_data", "bin.BIN")
+if (file.exists(f)) {
+  an <- get_dose_response(f, 1, "6:10", "81:100", grain = 70, mode = "single_grain",
+                          options = list(fit_method = "LIN", fit_weighting = "analyst", include_repeated = FALSE,
+                                         measurement_error = 2.5, de_error = "interpolate"))
+  b_row <- an$fit_detail$params[an$fit_detail$params$name == "b", ]
+  stopifnot(
+    "Analyst Natural 3.508 ± 0.126" = abs(an$points$lxtx[1] - 3.508) < 5e-4 && abs(an$points$lxtx_error[1] - 0.126) < 5e-4,
+    "Analyst BG 82.0" = abs(an$points$bg[1] - 82.0) < 0.05,
+    "Analyst De 2361.44" = abs(an$de - 2361.44) < 0.5,
+    "Analyst Reduced chi^2 46.44" = abs(an$fit_detail$reduced_chi2 - 46.44) < 0.2,
+    "Analyst b 1.48e-3 ± 2.44e-5" = abs(b_row$estimate - 1.48e-3) < 1e-5 && abs(b_row$std_error - 2.44e-5) < 1e-7,
+    "반복점은 적합에서 제외" = identical(an$points$used[an$points$repeated], c(FALSE, FALSE))
+  )
+  cat("[OK] Analyst 스크린샷 재현\n")
+} else {
+  cat("[SKIP] Analyst 스크린샷 재현(bin.BIN 없음)\n")
 }
 
 # ------------------------------------------------------------
@@ -217,6 +315,17 @@ stopifnot(
   "측정점 표" = length(r$result$points) >= 5,
   "곡선 데이터" = length(r$result$curve_x) == 100
 )
+
+# 옵션은 JSON으로도 같은 뜻: null = 기준 끔, 쓴 옵션 전체가 결과에 남음
+r <- call_run("sar", list(path = fixture, positions = 22, signal_integral = "1:2", background_integral = "900:1000",
+                          options = list(recycling_ratio = NA, fit_method = "EXP")))
+stopifnot(
+  "JSON null 기준 끔" = r$ok && r$result$units[[1]]$rc_status == "OK",
+  "옵션 기록" = is.null(r$result$options$recycling_ratio) && r$result$options$testdose_error == 10
+)
+r <- call_run("sar", list(path = fixture, positions = 1, signal_integral = "1:2", background_integral = "900:1000",
+                          options = list(fit_method = "nope")))
+stopifnot("잘못된 옵션은 실패" = !r$ok && grepl("fit_method", r$error))
 
 sel <- list(list(position = 1, grain = NA, auto = "reject", final = "accept"))
 r <- call_run("age_model", list(de = ca1[[1]], de_error = ca1[[2]], sigmab = 0.15, selection = sel))
