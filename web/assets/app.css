@@ -409,3 +409,9 @@ button.btn.hit { animation: hit .35s ease-out; }
 .chip { position: fixed; left: 20px; bottom: 20px; background: var(--forest-ink); color: var(--bone-white); border-radius: 9999px;
         padding: 6px 14px; font-size: 12px; font-weight: 500; display: none; }
 .chip.show { display: block; }
+
+/* 전체 SAR 진행 막대(De 계산 버튼 옆) */
+#runProg { width: 180px; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--lichen); overflow: hidden; }
+#runProg::-webkit-progress-bar { background: var(--lichen); border-radius: 3px; }
+#runProg::-webkit-progress-value { background: var(--emerald); border-radius: 3px; }
+#runProg::-moz-progress-bar { background: var(--emerald); border-radius: 3px; }
