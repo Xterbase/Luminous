@@ -15,7 +15,9 @@ require __DIR__ . '/../php/bridge.php';
 const ACTIONS = [
     'curve' => [['position', 'record_index', 'grain', 'mode'], true, null],
     'dose_response' => [['position', 'signal_integral', 'background_integral', 'grain', 'mode', 'seed', 'options'], true, null],
-    'sar' => [['positions', 'signal_integral', 'background_integral', 'mode', 'seed', 'options'], true, 'sar.json'],
+    // 전체 SAR은 수 분 걸릴 수 있어 뒤에서 돌린다: sar_start로 시작, sar_status를 몇 초마다 불러 진행·결과를 받음.
+    'sar_start' => [['positions', 'signal_integral', 'background_integral', 'mode', 'seed', 'options'], true, null],
+    'sar_status' => [[], false, 'sar.json'],
     'age_model' => [['de', 'de_error', 'sigmab', 'model', 'max_k', 'selection'], false, 'age_model.json'],
     'records' => [['position'], false, null],   // R을 부르지 않음(아래에서 파일을 그대로 보냄)
 ];
@@ -65,6 +67,31 @@ if ($needs_file) {
     if ($args['path'] === null) {
         fail(404, '측정 파일이 없음.');
     }
+}
+
+if ($action === 'sar_start') {
+    try {
+        start_r_job('sar', $args, $dir, 'sar');
+    } catch (RuntimeException $e) {
+        fail(500, $e->getMessage());
+    }
+    echo json_encode(['ok' => true, 'state' => 'running', 'done' => 0, 'total' => null]);
+    exit;
+}
+if ($action === 'sar_status') {
+    $st = r_job_status($dir, 'sar', $keep_as);
+    if ($st['state'] === 'failed') {
+        fail(500, $st['error']);
+    }
+    if ($st['state'] === 'done') {
+        // 결과(수 MB)는 풀지 않고 그대로 보낸다: {"ok":true,"state":"done","run":<run.R 출력>}
+        echo '{"ok":true,"state":"done","run":';
+        readfile($st['out']);
+        echo '}';
+        exit;
+    }
+    echo json_encode(['ok' => true] + $st);
+    exit;
 }
 
 $result = run_r($action, $args, $dir, $keep_as);
