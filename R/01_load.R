@@ -146,10 +146,25 @@ load_bin_data <- function(path) {
   # 5. BIN 파일 로딩
   # ------------------------------------------------------------
   if (ext %in% c("bin", "binx")) {  # read_BIN2R는 BINX도 읽는다
-    bin_data <- read_BIN2R(
-      file = normalized_path,
-      verbose = FALSE
-    )
+    # 디스크 캐시: 웹 요청마다 새 R 프로세스라 위의 메모리 캐시는 한 요청 안에서만 쓰인다.
+    # 파싱 결과를 측정 파일 옆 숨김 파일 .<파일명>.rds에 캐시 키(경로+mtime+size)와 함께 저장해
+    # 다음 요청에서 다시 쓴다(단일 알갱이 BINX: 파싱 약 5초 → readRDS 약 0.1초).
+    # 파일이 바뀌면 키가 달라 다시 파싱하고, 폴더에 쓸 수 없거나 캐시가 깨졌으면 캐시 없이 동작한다.
+    rds_path <- file.path(dirname(normalized_path), paste0(".", basename(normalized_path), ".rds"))
+    disk <- if (file.exists(rds_path)) tryCatch(readRDS(rds_path), error = function(e) NULL) else NULL
+
+    if (is.list(disk) && identical(disk$key, cache_key) && inherits(disk$data, "Risoe.BINfileData")) {
+      bin_data <- disk$data
+    } else {
+      bin_data <- read_BIN2R(
+        file = normalized_path,
+        verbose = FALSE
+      )
+      # 임시 파일에 쓰고 rename: 동시에 도는 다른 요청(백그라운드 SAR 등)이 반쯤 쓰인 파일을 읽지 않게
+      tmp_rds <- paste0(rds_path, ".", Sys.getpid(), ".tmp")
+      ok <- tryCatch({ saveRDS(list(key = cache_key, data = bin_data), tmp_rds); TRUE }, error = function(e) FALSE)
+      if (ok) file.rename(tmp_rds, rds_path) else suppressWarnings(file.remove(tmp_rds))
+    }
 
     object_name <- "read_BIN2R_result"
   }
