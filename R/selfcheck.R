@@ -132,9 +132,10 @@ expect_error(.sar_options(list(nope = 1)), "알 수 없는 SAR 옵션")
 cat("[OK] SAR 옵션\n")
 
 # 1c. BIN 디스크 캐시(.<파일명>.rds): 다음 요청(새 R 프로세스)이 파싱 없이 같은 객체를 읽고, 파일이 바뀌면 다시 파싱
-binf <- file.path(tmp, "fixture.bin")
-write_R2BIN(CWOSL.SAR.Data, binf, txtProgressBar = FALSE)
-rdsf <- file.path(tmp, ".fixture.bin.rds")
+# (예제 객체 CWOSL.SAR.Data는 형식이 오래돼 write_R2BIN으로 쓸 수 없어, 패키지에 든 BINX를 복사해 쓴다)
+binf <- file.path(tmp, "fixture.binx")
+invisible(file.copy(system.file("extdata", "BINfile_V8.binx", package = "Luminescence"), binf))
+rdsf <- file.path(tmp, ".fixture.binx.rds")
 b1 <- load_bin_data(binf)$bin_data
 rm(list = ls(.bin_cache, all.names = TRUE), envir = .bin_cache)   # 새 프로세스처럼 메모리 캐시 비움
 b2 <- load_bin_data(binf)$bin_data
