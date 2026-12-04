@@ -254,9 +254,15 @@ document.querySelectorAll('.howto').forEach(h => h.innerHTML =
 // ---- 파일 구성에서 바로 얻는 것
 const byDisc = {};
 I.grains.forEach(g => (byDisc[g.position] ??= []).push(g.grain));
-const recsOf = (p, g) => I.records.filter(r => r.position == p && r.grain == g);
-const firstOsl = (p, g) => recsOf(p, g).find(r => r.ltype !== 'TL');   // SAR의 자연 신호(첫 OSL/IRSL 측정)
-const NCH = Math.max(...I.records.filter(r => r.ltype !== 'TL').map(r => r.npoints));
+// 레코드 표는 디스크 하나씩 api.php(records)로 받는다(단일 알갱이 파일은 수만 행이라 페이지에 싣지 않음).
+// 예전 형식의 작은 샘플은 records가 페이지에 실려 있어 그것을 쓴다.
+const discRecs = p => I.records ? Promise.resolve(I.records.filter(r => r.position == p))
+  : cached('records', { position: +p }).then(j => arr(j.result));
+const recsOf = async (p, g) => (await discRecs(p)).filter(r => r.grain == g);
+const firstOsl = async (p, g) => (await recsOf(p, g)).find(r => r.ltype !== 'TL');   // SAR의 자연 신호(첫 OSL/IRSL 측정)
+const NCH = I.n_channels ?? Math.max(...I.records.filter(r => r.ltype !== 'TL').map(r => r.npoints));
+const N_RECORDS = I.n_records ?? I.records.length;
+const FIELDS = new Set(arr(I.record_fields ?? Object.keys(I.records[0])));
 
 // 마지막 De 계산: { mode, sig, bg, sar, dec, age, meta }. dec[i] = 단위 i의 최종 판정(true = Accept).
 // 처음엔 자동 QC 판정을 그대로 쓰고, Accept/Reject 버튼으로 바꾼다. 다시 계산하면 새 자동 판정으로 초기화.
@@ -302,25 +308,33 @@ function renderContext() {
 function renderFile() {
   // 1행 7열
   const facts = [[B.file, '파일'], [SG ? 'single-grain' : 'single-aliquot', '측정 방식'], [NCH, '채널 수(OSL)'],
-    [I.n_positions, '디스크'], [SG ? I.grains.length : '—', '알갱이'], [I.records.length, '레코드'], [arr(I.record_types).join(', '), '레코드 종류']];
+    [I.n_positions, '디스크'], [SG ? I.grains.length : '—', '알갱이'], [N_RECORDS, '레코드'], [arr(I.record_types).join(', '), '레코드 종류']];
   facts.forEach(([v, k]) => { const d = el('div'); d.append(el('span', k), el('b', v)); $('facts').append(d); });
   $('reupBtn').onclick = () => { $('upForm').hidden = false; $('reupBtn').hidden = true; };   // 끌어다 놓기 영역을 처음 상태로 다시 보임
   if (arr(I.ignored_objects).length) $('facts').append(el('p', `RDA 안의 다른 객체 ${arr(I.ignored_objects).join(', ')}는 사용하지 않음.`, 'note'));
 
   // Analyst처럼 표시할 열을 아래 상자에서 골라 레코드 표에 붙인다. 파일에 없는 필드(예전 inspect.json)는 목록에서 뺀다.
   const pick = $('cols'), on = new Set(['position', 'grain']);
-  COLS.filter(([k]) => k in I.records[0] && (SG || k !== 'grain')).forEach(([k, name]) => {
+  COLS.filter(([k]) => FIELDS.has(k) && (SG || k !== 'grain')).forEach(([k, name]) => {
     const c = el('input'), l = el('label'); c.type = 'checkbox'; c.checked = on.has(k); c.dataset.k = k;
     c.onchange = () => { c.checked ? on.add(k) : on.delete(k); drawRecs(); };
     l.append(c, name); pick.append(l);
   });
   $('colsNone').onclick = () => { on.clear(); pick.querySelectorAll('input').forEach(c => { c.checked = false; }); drawRecs(); };
-  // shortcut: 레코드 전부를 DOM에 그림(882개는 즉시), 수만 개 파일이면 페이지 나눔이 필요
-  function drawRecs() {
-    const cols = [['record_index', 'Rec.#'], ...COLS.filter(([k]) => on.has(k))], t = $('discs'), h = el('tr');
-    cols.forEach(([, name]) => h.append(el('th', name))); t.replaceChildren(h);
-    I.records.forEach((rec, i) => { const r = el('tr'); cols.forEach(([k]) => r.append(el('td', k === 'record_index' ? i + 1 : rec[k] ?? '—'))); t.append(r); });
+  // 고른 디스크의 레코드만 그린다(단일 알갱이 디스크 하나 = 약 1,200행). Rec.#는 그 디스크 안의 순번.
+  arr(I.positions).forEach(p => $('recPos').append(new Option(p, p)));
+  let recToken = 0;
+  async function drawRecs() {
+    const token = ++recToken, p = $('recPos').value, t = $('discs');
+    let recs;
+    try { recs = await discRecs(p); } catch (e) { if (token === recToken) $('recNote').textContent = '레코드를 불러오지 못함: ' + e.message; return; }
+    if (token !== recToken) return;
+    const cols = [['position', 'Position'], ...COLS.filter(([k]) => on.has(k) && k !== 'position')], h = el('tr');
+    h.append(el('th', 'Rec.#')); cols.forEach(([, name]) => h.append(el('th', name))); t.replaceChildren(h);
+    recs.forEach((rec, i) => { const r = el('tr'); r.append(el('td', i + 1)); cols.forEach(([k]) => r.append(el('td', rec[k] ?? '—'))); t.append(r); });
+    $('recNote').textContent = `디스크 ${p}의 레코드 ${recs.length.toLocaleString()}개 · 전체 ${N_RECORDS.toLocaleString()}개`;
   }
+  $('recPos').onchange = drawRecs;
   drawRecs();
 }
 // 표에 붙일 수 있는 열: Analyst의 Display Information 목록과 같은 이름·순서. 값은 inspect records의 BIN 필드(read_BIN2R) 그대로.
@@ -366,16 +380,21 @@ let sigCurve = null, sigToken = 0;
 Object.keys(byDisc).forEach(p => selPos.append(new Option(p, p)));
 $('grainLabel').hidden = !SG;
 function fillGrains() { selGrain.replaceChildren(); byDisc[selPos.value].forEach(g => selGrain.append(new Option(g, g))); fillRecs(); }
-function fillRecs() {
+let fillToken = 0;
+async function fillRecs() {
+  const token = ++fillToken, p = selPos.value, g = selGrain.value;
+  let recs;
+  try { recs = await recsOf(p, g); } catch (e) { if (token === fillToken) plotMessage('curvePlot', '레코드를 불러오지 못함: ' + e.message); return; }
+  if (token !== fillToken) return;
   selRec.replaceChildren();
-  recsOf(selPos.value, selGrain.value).forEach(r => selRec.append(new Option(`#${r.record_index} ${r.ltype} · ${r.dtype} · 선량 ${r.irr_time} s`, r.record_index)));
-  const f = firstOsl(selPos.value, selGrain.value); if (f) selRec.value = f.record_index;
+  recs.forEach(r => selRec.append(new Option(`#${r.record_index} ${r.ltype} · ${r.dtype} · 선량 ${r.irr_time} s`, r.record_index)));
+  const f = recs.find(r => r.ltype !== 'TL'); if (f) selRec.value = f.record_index;
   showSignal();
 }
 async function showSignal() {
   const token = ++sigToken, p = +selPos.value, g = +selGrain.value, i = +selRec.value;
-  const rec = recsOf(p, g).find(r => r.record_index === i);
   try {
+    const rec = (await recsOf(p, g)).find(r => r.record_index === i);
     const c = (await cached('curve', { position: p, record_index: i, ...(SG ? { grain: g } : {}) })).result;
     if (token !== sigToken) return;
     sigCurve = { c, text: `Disc ${p}` + (SG ? ` · Grain ${g}` : '') + ` · #${i} ${rec.ltype}` };
@@ -545,10 +564,11 @@ function select(i) {
 }
 
 async function drawUnitCurve(u, token) {
-  const sgMode = run.mode === 'single_grain', g = sgMode ? u.grain : byDisc[u.position][0], rec = firstOsl(u.position, g);
-  const args = sgMode ? { position: u.position, record_index: rec.record_index, grain: u.grain }
-                      : { position: u.position, record_index: rec.record_index, mode: 'single_aliquot' };
+  const sgMode = run.mode === 'single_grain', g = sgMode ? u.grain : byDisc[u.position][0];
   try {
+    const rec = await firstOsl(u.position, g);
+    const args = sgMode ? { position: u.position, record_index: rec.record_index, grain: u.grain }
+                        : { position: u.position, record_index: rec.record_index, mode: 'single_aliquot' };
     const c = (await cached('curve', args)).result;
     if (token !== selToken) return;
     drawCurve('dCurve', c, 'Natural decay curve' + (!sgMode && SG ? ' · disc sum' : ''), parseRange(run.sig), parseRange(run.bg));
