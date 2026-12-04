@@ -9,10 +9,15 @@ require __DIR__ . '/../php/bridge.php';
 $id = (string) ($_GET['id'] ?? '');
 $dir = sample_dir($id);
 $meta = $dir ? read_json($dir . '/meta.json') : null;
-$inspect = $dir ? read_json($dir . '/inspect.json') : null;
+// 레코드 표를 디스크별 파일로 나누기 전(2026-12-04 이전)에 올린 큰 파일은 inspect.json이 수십 MB라
+// 풀면 memory_limit을 넘긴다. 그런 샘플은 열지 않고 다시 올리라고 안내한다.
+$legacy_big = $dir && !is_dir($dir . '/records') && is_file($dir . '/inspect.json') && filesize($dir . '/inspect.json') > 8 * 1048576;
+$inspect = $dir && !$legacy_big ? read_json($dir . '/inspect.json') : null;
 $error = null;
 
-if ($meta === null || $inspect === null) {
+if ($legacy_big) {
+    $error = '예전 방식으로 저장된 큰 파일이라 열지 않음. 같은 파일을 다시 업로드하면 열림.';
+} elseif ($meta === null || $inspect === null) {
     http_response_code(404);
     $error = '샘플을 찾을 수 없음.';
 } elseif (!$inspect['ok']) {
@@ -69,6 +74,11 @@ if ($meta === null || $inspect === null) {
       <h3 id="file">업로드 파일정보</h3>
       <div class="card facts" id="facts"></div>
       <h3>레코드 목록</h3>
+      <!-- 단일 알갱이 파일은 레코드가 수만 개라 디스크 하나씩 불러와 보인다(api.php records). -->
+      <div class="row">
+        <label>디스크 <select id="recPos"></select></label>
+        <span class="note" id="recNote"></span>
+      </div>
       <div class="tablewrap"><table id="discs"></table></div>
       <div class="card cols">
         <div class="headrow"><span class="note">표시할 열 · 체크하면 표에 추가</span><button class="btn" type="button" id="colsNone">전체 선택 해제</button></div>

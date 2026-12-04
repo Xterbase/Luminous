@@ -17,6 +17,7 @@ const ACTIONS = [
     'dose_response' => [['position', 'signal_integral', 'background_integral', 'grain', 'mode', 'seed', 'options'], true, null],
     'sar' => [['positions', 'signal_integral', 'background_integral', 'mode', 'seed', 'options'], true, 'sar.json'],
     'age_model' => [['de', 'de_error', 'sigmab', 'model', 'max_k', 'selection'], false, 'age_model.json'],
+    'records' => [['position'], false, null],   // R을 부르지 않음(아래에서 파일을 그대로 보냄)
 ];
 
 header('Content-Type: application/json; charset=utf-8');
@@ -41,6 +42,19 @@ if (!is_string($action) || !isset(ACTIONS[$action]) || !is_array($req['args'] ??
 $dir = sample_dir((string) ($req['id'] ?? ''));
 if ($dir === null || !is_dir($dir)) {
     fail(404, '샘플을 찾을 수 없음.');
+}
+
+// 디스크 하나의 레코드 표: inspect가 써 둔 records/{position}.json을 R 없이 그대로 보낸다(풀지 않으므로 메모리를 거의 안 씀).
+if ($action === 'records') {
+    $pos = $req['args']['position'] ?? null;
+    $file = is_int($pos) && $pos >= 0 ? $dir . '/records/' . $pos . '.json' : null;
+    if ($file === null || !is_file($file)) {
+        fail(404, '그 디스크의 레코드 파일이 없음.');
+    }
+    echo '{"ok":true,"action":"records","result":';
+    readfile($file);
+    echo '}';
+    exit;
 }
 
 [$keys, $needs_file, $keep_as] = ACTIONS[$action];

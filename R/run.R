@@ -13,7 +13,7 @@
 #   - NA / NaN / Inf는 null이다. 숫자는 반올림하지 않는다(digits = NA).
 #
 # 동작(args):
-#   inspect        path
+#   inspect        path, records_dir?  (records_dir: 레코드 표를 디스크별 파일로 나눠 씀 — PHP만 지정)
 #   curve          path, position, record_index, grain?, mode?
 #   sar            path, positions, signal_integral, background_integral, mode?, seed?, progress_file?, options?
 #   dose_response  path, position, signal_integral, background_integral, grain?, mode?, seed?, options?
@@ -65,7 +65,29 @@ suppressPackageStartupMessages({
     dates <- if ("DATE" %in% colnames(meta)) as.Date(as.character(meta$DATE), "%d%m%y") else NA
     date_of <- function(f) if (all(is.na(dates))) NULL else format(f(dates, na.rm = TRUE))
 
-    list(
+    # 레코드 표는 단일 알갱이 파일에서 수만 행(57,600 레코드 → JSON 약 70MB)이라 한 응답에 싣지 않는다.
+    # records_dir(PHP가 정한 샘플 폴더 안 경로)를 주면 디스크별 파일 {position}.json으로 나눠 쓰고,
+    # 결과에는 요약(n_records, n_channels, record_fields)만 남긴다. 없으면 예전처럼 records 전체를 싣는다.
+    osl <- !grepl("^TL", records$ltype)
+    summary <- list(
+      n_records = nrow(records),
+      n_channels = if (any(osl)) max(records$npoints[osl]) else max(records$npoints),
+      record_fields = .arr(names(records))
+    )
+    if (!is.null(a$records_dir)) {
+      dir.create(a$records_dir, showWarnings = FALSE, recursive = TRUE)
+      old <- list.files(a$records_dir, "\\.json$", full.names = TRUE)
+      unlink(old)   # 다시 inspect할 때 예전 디스크 파일이 섞이지 않게
+      for (part in split(records, records$position)) {
+        f <- file.path(a$records_dir, paste0(part$position[1], ".json"))
+        rownames(part) <- NULL
+        write_json(part, paste0(f, ".tmp"), auto_unbox = TRUE, digits = NA, na = "null", null = "null", pretty = FALSE)
+        file.rename(paste0(f, ".tmp"), f)
+      }
+      records <- NULL
+    }
+
+    c(list(
       file = info$file,
       file_type = info$file_type,
       object_name = info$object_name,
@@ -79,9 +101,8 @@ suppressPackageStartupMessages({
         sample = distinct("SAMPLE"), comment = distinct("COMMENT"), user = distinct("USER"),
         sequence = distinct("SEQUENCE"), lightsource = distinct("LIGHTSOURCE"),
         date_first = date_of(min), date_last = date_of(max)
-      ),
-      records = records
-    )
+      )
+    ), summary, if (!is.null(records)) list(records = records))
   },
 
   curve = function(a) {

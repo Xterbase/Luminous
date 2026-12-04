@@ -294,6 +294,21 @@ stopifnot(
   "positions 배열" = length(r$result$positions) == 24
 )
 
+# 큰 파일용: 레코드 표를 디스크별 파일로 나눠 쓰고 결과에는 요약만(PHP가 70MB JSON을 풀지 않게)
+rdir <- file.path(tmp, "records")
+r <- call_run("inspect", list(path = fixture, records_dir = rdir))
+parts <- lapply(list.files(rdir, "\\.json$", full.names = TRUE), fromJSON)
+stopifnot(
+  "inspect(records_dir) 성공" = r$ok && r$status == 0,
+  "결과에 records 없음" = is.null(r$result$records),
+  "레코드 수 요약" = r$result$n_records == nrow(CWOSL.SAR.Data@METADATA),
+  "디스크별 파일 24개" = length(parts) == 24,
+  "디스크 파일 합 = 전체" = sum(vapply(parts, nrow, 0L)) == nrow(CWOSL.SAR.Data@METADATA),
+  "디스크 파일은 한 디스크씩" = all(vapply(parts, function(d) length(unique(d$position)) == 1, TRUE)),
+  "OSL 채널 수" = r$result$n_channels == max(CWOSL.SAR.Data@METADATA$NPOINTS[CWOSL.SAR.Data@METADATA$LTYPE != "TL"]),
+  "필드 목록" = "irr_time" %in% unlist(r$result$record_fields)
+)
+
 r <- call_run("curve", list(path = fixture, position = 1, record_index = 2))
 stopifnot("curve 데이터" = r$ok && length(r$result$x) == length(r$result$y) && length(r$result$x) > 1)
 
