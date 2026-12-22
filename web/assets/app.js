@@ -286,8 +286,8 @@ function go(id) {
     if (v === 'calc' && run) select(sel);   // 다른 탭에서 계산했으면 숨은 채(폭 0) 그려졌으므로 보이는 크기로 다시 그린다
   }
   placePill();
-  // 'SAR 분석'(#dresult)은 De 계산 전에는 숨겨져 있으므로 De 계산 버튼이 있는 분석조건 카드를 펼친다.
-  if (target) { if (target.offsetParent) target.scrollIntoView({ behavior: 'smooth', block: 'start' }); else setDock(true); }
+  // 'SAR 분석'(#dresult)은 De 계산 전에는 숨겨져 있으므로 De 계산 버튼으로 간다.
+  if (target) { if (target.offsetParent) target.scrollIntoView({ behavior: 'smooth', block: 'start' }); else $('runRow').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 }
 // 선택 박스: 선택한 탭의 위치와 폭에 맞춘다
 function placePill() {
@@ -475,7 +475,7 @@ function optSummary(o) {
     o.exceed_max_regpoint ? 'De > 최대 재생 선량 탈락' : 'De > 최대 재생 선량 허용'].join(' · ');
 }
 document.querySelectorAll('#sarset input, #sarset select').forEach(e => e.addEventListener('change', () => { syncOpts(); markStale(); }));
-$('optReset').onclick = () => { writeOpts(OPT_DEFAULT); markStale(); };
+$('optReset').onclick = () => { writeOpts(OPT_DEFAULT); markStale(); $('runStatus').textContent = 'SAR 설정을 기본값으로 되돌림(적분 구간은 그대로).'; };
 syncOpts();
 selPos.onchange = fillGrains; selGrain.onchange = fillRecs; selRec.onchange = showSignal;
 ['sig1', 'sig2', 'bg1', 'bg2'].forEach((id, k, ids) => {
@@ -510,12 +510,20 @@ function refreshAge() {
   }, 600);
 }
 
+// 빈 칸·범위 밖 값이 있으면 접힌 카드 안이라 브라우저 안내가 보이지 않으므로, 카드를 펼친 뒤 그 칸을 알려 준다.
+$('runBtn').onclick = e => {
+  if ($('runForm').checkValidity()) return;
+  e.preventDefault(); setDock(true);
+  $('runStatus').textContent = '분석조건 설정에서 입력값을 확인해야 함.';
+  setTimeout(() => $('runForm').reportValidity(), 480);
+};
 $('runForm').onsubmit = async e => {
   e.preventDefault();
   const sig = rangeVal('sig'), bg = rangeVal('bg'), mode = MODE, opt = readOpts();
   const bad = [parseRange(sig), parseRange(bg)].some(r => !r || r[0] < 1 || r[1] > NCH || r[0] > r[1]);
-  if (bad) { $('runStatus').textContent = `구간은 1–${NCH} 안이고 시작이 끝보다 크지 않아야 함.`; return; }
+  if (bad) { setDock(true); $('runStatus').textContent = `구간은 1–${NCH} 안이고 시작이 끝보다 크지 않아야 함.`; return; }
 
+  setDock(false);   // 진행 상황은 De 계산 버튼 옆과 카드 버튼에 보임
   $('runBtn').disabled = true;
   clearTimeout(ageTimer); ageToken++;   // 이전 결과의 판정 변경으로 대기 중인 모델 계산은 버린다
   const t0 = Date.now(), prog = { done: 0, total: null };
@@ -536,9 +544,8 @@ $('runForm').onsubmit = async e => {
     run.secs = ((Date.now() - t0) / 1000).toFixed(1);
     $('runStatus').textContent = `완료 · ${s.result.n_success}/${s.result.n_requested} 분석, QC 통과 ${dec.filter(Boolean).length} · ${run.secs}초`;
     renderRun();
-    setDock(false);
-    // 연령 모델 탭에서 계산했으면 새 모델 결과를 바로 보도록 그 탭에 둔다. 그 밖에는 De 분포로 이동.
-    if (tab !== 'model') { history.pushState(null, '', '#dresult'); go('dresult'); }
+    // 계산 중에 다른 탭으로 옮겼으면 그 탭에 둔다.
+    if (tab === 'calc') $('dresult').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     $('runStatus').textContent = 'De 계산 실패: ' + err.message;
   } finally { clearInterval(tick); $('runBtn').disabled = false; $('runProg').hidden = true; markStale(); }
@@ -566,7 +573,7 @@ const AUTO = u => u.rc_status === 'OK' && u.de != null;   // 자동 판정: QC �
 
 function renderRun() {
   renderContext(); markStale();
-  $('distBody').hidden = false; $('calcHint').hidden = true;
+  $('distBody').hidden = false;
   go(tab);   // 탭 목록의 완료 표시 갱신
   const md = $('mapDisc'); md.replaceChildren();
   if (run.mode === 'single_grain') [...new Set(U().map(u => u.position))].forEach(p => md.append(new Option('디스크 ' + p, p)));
