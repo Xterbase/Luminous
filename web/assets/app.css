@@ -18,6 +18,7 @@
 }
 
 :root {
+  color-scheme: only light;
   --forest-ink: #111;      /* 본문·아이콘·곡선: 검정(이름은 스타일 참조의 Forest Ink에서 유래, 원래 #09352e) */
   --bone-white: #ffffff;   /* 카드 면 */
   --sage-paper: #e0e0e0;   /* 캔버스 */
