@@ -385,8 +385,7 @@ button.btn.hit { animation: hit .35s ease-out; }
   .tree { grid-column: 1; overflow-x: auto; }
   .tree .sub { display: none; }
   .tab { padding: 0 12px 0 10px; }
-  .panel { margin: 12px; }
-  .panel { padding: 24px 18px; }
+  .panel { margin: 12px; padding: 24px 18px; }
 }
 
 /* 디스크 지도: 구멍은 원. 파일에 없는 구멍은 thin 유리 원, 통과·탈락은 판정색이 비치는 유리 원(탭 아이콘과 같은 재질). */
