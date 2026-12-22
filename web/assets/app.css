@@ -44,6 +44,7 @@
 
   /* 대시보드 패널(흰 종이) 안의 옅은 면과 모션. 스프링은 살짝 넘쳤다가 제자리(iOS 느낌). */
   --mist: #f1f3f2;
+  --topbar-h: 76px;
   --radius-panel: 8px;   /* 거의 직각, 꼭짓점만 뭉툭하게 */
   --spring: cubic-bezier(.34, 1.36, .64, 1);
   --ease: cubic-bezier(.25, .8, .25, 1);
@@ -214,22 +215,21 @@ table.samples td.memo { max-width: 220px; overflow: hidden; text-overflow: ellip
 .page .drop { background: var(--bone-white); }
 
 /* ---------- 대시보드 ---------- */
-.layout { display: grid; grid-template-columns: max-content 1fr; gap: 16px; min-height: 100vh; padding: 28px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-height: 100vh; }
 
-/* 왼쪽 트리 메뉴: 내용 패널과 떨어져 있다. 선택 표시는 반투명 유리 박스(.pill) 하나가 탭 사이를 미끄러지고,
-   그 박스만 뒤 배경을 blur 16px로 흐려 글씨를 읽히게 한다. */
-nav { position: sticky; top: 28px; align-self: start; padding: 20px 14px 10px; min-width: 0;   /* min-width 0: 좁은 화면에서 가로 메뉴가 칸 폭을 밀어 넓히지 않게 */
-  color: #111; }
-nav .brand { font-size: 24px; font-weight: 500; padding-left: 6px; }
-nav .file { font-size: 12px; color: #111; padding-left: 6px; margin-bottom: 40px; overflow-wrap: anywhere; contain: inline-size; }   /* 긴 파일 이름이 메뉴 칸 폭을 넓히지 않게 */
-.tree { position: relative; list-style: none; margin: 0; padding: 0; }
-.tree::before { content: ""; position: absolute; left: 20px; top: 30px; bottom: 30px; width: 1px; background: var(--lichen); }   /* 줄기 │ */
-.pill { position: absolute; left: 0; right: 0; top: 0; height: 60px; list-style: none;
-  background: var(--mat-thin); -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%);
-  border-radius: var(--radius-panel); box-shadow: var(--glass-edge), 0 2px 10px rgba(0,0,0,.08); transition: transform .5s var(--spring), height .45s var(--ease); }
-.tree > li[data-v] { position: relative; z-index: 1; margin-bottom: 10px; }
-.tab { display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 22px 0 10px; font-size: 16px; font-weight: 400;
-  color: #111; transition: color .25s; }
+/* 상단 탭바: 1행으로 화면 위에 고정. 탭 묶음은 화면 정중앙, 이름은 왼쪽. 선택 표시는 유리 박스(.pill) 하나가 좌우로 미끄러진다. */
+nav { position: sticky; top: 0; z-index: 20; height: var(--topbar-h); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 28px; color: #111; }
+nav::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(244,244,244,.96);
+  -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); box-shadow: 0 1px 0 rgba(255,255,255,.6); }
+nav .id { min-width: 0; }
+nav .brand { font-size: 24px; font-weight: 500; line-height: 1.2; }
+nav .file { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree { position: relative; grid-column: 2; display: flex; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.pill { position: absolute; left: 0; top: 0; height: 52px; width: 0; list-style: none;
+  background: var(--bone-white); border-radius: var(--radius-panel); box-shadow: 0 2px 10px rgba(0,0,0,.08); transition: transform .5s var(--spring), width .45s var(--ease), opacity .25s; }
+.tree > li[data-v] { position: relative; }
+.tab { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 20px 0 10px; font-size: 16px; font-weight: 400; white-space: nowrap;
+  color: #111; transition: color .25s; position: relative; z-index: 2; }
 .tab:hover { color: var(--forest-ink); text-decoration: none; }
 /* 탭 아이콘: thin 유리 원(뒤를 흐림) 위에 색 기호만 얹는다 */
 .tab .dot { width: 21px; height: 21px; border-radius: 50%; background: var(--mat-thin); -webkit-backdrop-filter: blur(10px) saturate(180%); backdrop-filter: blur(10px) saturate(180%);
@@ -242,26 +242,29 @@ li.on .dot { transform: scale(1.1); }
 li.on .dot::after { content: ""; width: 11px; height: 11px; background: var(--blue);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6h7M6 2.5 9.5 6 6 9.5' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6h7M6 2.5 9.5 6 6 9.5' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
-/* 하위 항목(├──): 선택한 탭에서만 펼침(높이는 grid 0fr → 1fr로 부드럽게) */
-.sub { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s var(--ease); }
-li.on .sub { grid-template-rows: 1fr; }
-.sub > ul { overflow: hidden; list-style: none; margin: 0; padding: 0 0 0 46px; }
-.sub a { position: relative; display: block; padding: 7px 0; font-size: 14px; font-weight: 400; color: #111;
-  opacity: 0; visibility: hidden; transform: translateX(-6px); transition: opacity .3s, visibility .3s, transform .4s var(--spring), color .2s; }
-li.on .sub a { opacity: 1; visibility: visible; transform: none; }   /* 접힌 링크는 Tab 키로도 가지 않게 visibility까지 숨김 */
-li.on .sub li:nth-child(2) a { transition-delay: .05s; }
-li.on .sub li:nth-child(3) a { transition-delay: .1s; }
-li.on .sub li:nth-child(4) a { transition-delay: .15s; }
-.sub a:hover, .sub a.cur { color: var(--forest-ink); text-decoration: none; }
-.sub a::before { content: ""; position: absolute; left: -26px; top: 50%; width: 16px; height: 1px; background: var(--lichen); }
-.sub ul li:last-child { padding-bottom: 14px; }
+/* 바로가기: 탭에 마우스를 올리면 탭에서 이어지는 블러가 아래로 번지고 글자만 보임. 상자·테두리·그림자 없이 가장자리를 mask로 흐려 경계를 없앤다.
+   블러 면은 모든 탭 글자(z 2)보다 아래(z 1)라서 탭 글자는 흐려지지 않는다. */
+.tree .sub { position: absolute; top: 100%; left: 0; right: 0; z-index: 1; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.tree li:hover > .sub, .tree li:has(:focus-visible) > .sub { opacity: 1; visibility: visible; }
+.tree .sub::before { content: ""; position: absolute; z-index: -1; pointer-events: none; top: -64px; left: -72px; right: -72px; bottom: -44px;
+  background: rgba(244,244,244,.82); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 30%, #000 70%, transparent), linear-gradient(to bottom, transparent, #000 14%, #000 68%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 30%, #000 70%, transparent), linear-gradient(to bottom, transparent, #000 14%, #000 68%, transparent);
+  mask-composite: intersect; }
+.tree .sub > ul { list-style: none; margin: 0; padding: 2px 0 8px; }
+.tree .sub a { display: block; padding: 9px 20px 9px 45px; font-size: 14px; font-weight: 400; color: #111; }   /* 45px: 탭 이름과 왼쪽 줄 맞춤 */
+.tree .sub a:hover, .tree .sub a.cur { font-weight: 500; text-decoration: none; }
+/* 펼치는 동안에는 선택 상자(흰 면)를 지워 탭과 목록이 한 덩어리로 이어지게 */
+.tree:has(> li.on:hover > .sub) > .pill, .tree:has(> li.on > .sub :focus-visible) > .pill { opacity: 0; }
+[id] { scroll-margin-top: calc(var(--topbar-h) + 12px); }
 
 /* 오른쪽 내용 패널: 선택 박스와 같은 흰 종이. 안쪽 카드·표는 옅은 면으로 구분한다. */
 /* 내용 패널 = 창(glass): 배경이 비치되 색 범위를 눌러 내용 대비를 지킨다. 안의 박스(그래프 제외) = regular, 각자 blur.
    패널의 유리 면은 ::before에 둔다. 패널 자체에 backdrop-filter를 걸면 패널이 backdrop root가 되어
    안쪽 박스의 blur가 배경 등고선까지 닿지 못하고 패널 면만 흐리게 된다. */
 .panel { position: relative; z-index: 0; box-shadow: var(--glass-edge), 0 8px 30px rgba(0,0,0,.08); border-radius: var(--radius-panel);
-  padding: 30px 32px 40px; min-width: 0; }
+  padding: 30px 32px 40px; min-width: 0; margin: 46px 28px 28px; }
 .panel::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
   background: var(--mat-window); -webkit-backdrop-filter: blur(40px) saturate(160%); backdrop-filter: blur(40px) saturate(160%); }
 .panel .card, .panel .tablewrap, .panel .howto, .panel .drop {
@@ -378,16 +381,11 @@ button.btn.hit { animation: hit .35s ease-out; }
 }
 @media (max-width: 820px) {
   #facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .layout { grid-template-columns: 1fr; gap: 12px; padding: 12px; }
-  nav { position: relative; padding: 12px; }
-  nav .file { margin-bottom: 12px; }
-  .pill, .sub { display: none; }
-  .tree { display: flex; gap: 4px; overflow-x: auto; }
-  .tree::before { display: none; }
-  .tree > li[data-v] { margin: 0; }
-  .tab { height: 48px; padding: 0 14px; white-space: nowrap; }
-  .tab .num { display: none; }
-  li.on > .tab { background: var(--bone-white); border-radius: var(--radius-panel); }
+  nav { height: auto; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px; }
+  .tree { grid-column: 1; overflow-x: auto; }
+  .tree .sub { display: none; }
+  .tab { padding: 0 12px 0 10px; }
+  .panel { margin: 12px; }
   .panel { padding: 24px 18px; }
 }
 

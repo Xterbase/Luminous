@@ -42,17 +42,15 @@ if ($legacy_big) {
 <?php else: ?>
 <div class="layout">
   <nav>
-    <div class="brand">Luminous</div>
-    <div class="file"><?= h($meta['original_name']) ?></div>
-    <!-- 트리 메뉴: 선택한 탭은 흰 박스(pill)가 감싼다(내용 패널과는 떨어진 상자). 하위 항목은 선택한 탭에서만 펼침. -->
+    <div class="id"><div class="brand">Luminous</div>
+    <div class="file" title="<?= h($meta['original_name']) ?>"><?= h($meta['original_name']) ?></div></div>
+    <!-- 상단 탭: 선택 박스(pill) 하나가 탭 사이를 좌우로 미끄러진다. 바로가기는 마우스를 올리거나 키보드 초점이 오면 펼침. -->
     <ul class="tree" id="tree">
       <li class="pill" id="pill" aria-hidden="true"></li>
-      <li data-v="upload"><a class="tab" href="#upload"><span class="dot"></span>업로드<span class="num">01</span></a>
-        <div class="sub"><ul><li><a href="#file">업로드 파일정보</a></li><li><a href="#uplist">최근 업로드 목록</a></li></ul></div></li>
-      <li data-v="calc"><a class="tab" href="#calc"><span class="dot"></span>De 계산 및 분포<span class="num">02</span></a>
-        <div class="sub"><ul><li><a href="#sigcurve">곡선 보기</a></li><li><a href="#sigrun">분석 조건</a></li><li><a href="#dplots">그래프 5종</a></li><li><a href="#dsar">Lx/Tx 표 · 적합</a></li><li><a href="#dmap">디스크 지도</a></li><li><a href="#dtable">단위별 결과</a></li><li><a href="#dqc">선택 단위 QC</a></li></ul></div></li>
-      <li data-v="model"><a class="tab" href="#model"><span class="dot"></span>연령 모델<span class="num">03</span></a>
-        <div class="sub"><ul><li><a href="#modelBox">추천 · 대표 선량</a></li></ul></div></li>
+      <li data-v="upload"><a class="tab" href="#upload"><span class="dot"></span>업로드</a></li>
+      <li data-v="calc"><a class="tab" href="#calc"><span class="dot"></span>De 계산 및 분포</a>
+        <div class="sub"><ul><li><a href="#sigcurve">신호곡선</a></li><li><a href="#dresult">SAR 분석</a></li></ul></div></li>
+      <li data-v="model"><a class="tab" href="#model"><span class="dot"></span>연령 모델</a></li>
     </ul>
   </nav>
 
