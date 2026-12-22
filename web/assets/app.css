@@ -356,15 +356,15 @@ button.btn.hit { animation: hit .35s ease-out; }
 @keyframes hit { from, 60% { box-shadow: 0 0 0 2px #000; } to { box-shadow: 0 0 0 2px transparent; } }
 
 /* 분석조건 카드(상단 고정): 탭바(nav) 안에 두어 탭바 높이가 바뀌어도 바로 아래에 붙는다. 바로가기 목록(.sub, z 1)보다 아래 층.
-   펼침은 grid 0fr → 1fr이라 버튼은 좌우로 움직이지 않고 카드 높이만큼 내려온다. */
-.dock { position: absolute; z-index: 0; top: 100%; left: 28px; right: 28px; pointer-events: none;
-  filter: drop-shadow(0 6px 12px rgba(0,0,0,.16)); }
-.dockbody { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .45s var(--ease), visibility .45s; }
-.dock.open .dockbody { grid-template-rows: 1fr; visibility: visible; }   /* 접히면 visibility로 Tab 키 이동에서도 빠짐 */
-.dockclip { min-height: 0; overflow: hidden; }
-.sheet { margin-top: 12px; padding: 22px 24px 20px; background: var(--bone-white); border-radius: 12px; pointer-events: auto;
+   카드와 버튼은 한 몸(.drawer)으로 움직인다: 접히면 버튼(38px)만 남기고 통째로 탭바 뒤로 올라가고, 펼치면 통째로 내려온다.
+   .dock은 높이 0인 창틀로, clip-path가 탭바 위로 올라간 부분만 잘라 낸다(옆·아래의 그림자는 남김). */
+.dock { position: absolute; z-index: 0; top: 100%; left: 28px; right: 28px; height: 0; pointer-events: none; clip-path: inset(0 -28px -100vh -28px); }
+.drawer { padding-top: 12px; transform: translateY(calc(38px - 100%)); transition: transform .45s var(--ease); filter: drop-shadow(0 6px 12px rgba(0,0,0,.16)); }
+.dock.open .drawer { transform: none; }
+.dock:not(.open) .sheet { visibility: hidden; }   /* 접히면 Tab 키 이동에서도 빠짐(올라간 뒤에 숨김) */
+.sheet { padding: 22px 24px 20px; background: var(--bone-white); border-radius: 12px; pointer-events: auto; transition: visibility .45s;
   max-height: calc(100vh - var(--topbar-h) - 74px); overflow-y: auto; }   /* 74px: 위 틈 12 + 버튼 38 + 아래 여백 24 */
-.sheet .notes { columns: 2; column-gap: 24px; margin-bottom: 12px; }
+.sheet .notes { columns: 2; column-gap: 24px; }
 .sheet .notes p { margin: 0 0 4px; break-inside: avoid; word-break: keep-all; }
 .sheet legend { background: var(--bone-white); }
 /* 버튼: 왼쪽 끝 = 로고 Luminous의 u. 폭은 창이 좁아지면 줄어 바로가기 목록(화면 중앙)과 겹치지 않는다. */

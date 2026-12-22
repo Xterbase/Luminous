@@ -53,9 +53,10 @@ if ($legacy_big) {
         <div class="sub"><ul><li><a href="#sigcurve">신호곡선</a></li><li><a href="#dresult">SAR 분석</a></li></ul></div></li>
       <li data-v="model"><a class="tab" href="#model"><span class="dot"></span>연령 모델</a></li>
     </ul>
-    <!-- 분석조건 카드: 상단 탭바 아래에 항상 고정. 버튼을 누르면 카드가 내려오고, 버튼은 카드 아래로 밀려 내려감. 모든 탭에서 같은 폼 하나를 씀. -->
+    <!-- 분석조건 카드: 상단 탭바 아래에 항상 고정. 카드와 버튼은 한 몸(.drawer)이라 버튼을 누르면 카드가 붙은 채 함께 내려옴. 모든 탭에서 같은 폼 하나를 씀. -->
     <div class="dock" id="dock">
-      <div class="dockbody" id="dockBody"><div class="dockclip"><div class="sheet">
+      <div class="drawer">
+      <div class="sheet" id="dockSheet">
         <form id="runForm">
           <div class="row">
             <label>측정 방식 <b id="modeVal"></b></label>
@@ -109,16 +110,10 @@ if ($legacy_big) {
             <p class="note">Monte Carlo를 끄면 De 오차 = Ln/Tn ± 오차를 적합 곡선에 내린 범위의 절반. Incorporate error는 평균 편차(Duller 2007 식 7)를 더함.</p>
             <p class="note" id="runHint"></p>
           </div>
-          <div class="row" style="margin:0">
-            <button type="submit" class="btn primary" id="runBtn">De 계산</button>
-            <button type="button" class="btn" id="optReset">설정 기본값으로</button>
-            <progress id="runProg" max="1" value="0" hidden></progress>
-            <span class="note" id="runStatus"></span>
-          </div>
         </form>
-      </div></div></div>
-      <button type="button" class="handle" id="dockBtn" aria-expanded="false" aria-controls="dockBody">분석조건 설정<span class="note" id="dockNote"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button>
-    </div>
+      </div>
+      <button type="button" class="handle" id="dockBtn" aria-expanded="false" aria-controls="dockSheet">분석조건 설정<span class="note" id="dockNote"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button>
+    </div></div>
   </nav>
 
   <main class="panel">
@@ -154,7 +149,7 @@ if ($legacy_big) {
       <?php sample_table(list_samples(), $id); ?>
     </section>
 
-    <!-- De 계산 전에는 곡선만 보이고, 상단 분석조건 카드에서 계산하면 그 아래에 분포 결과(distBody)가 나타난다. -->
+    <!-- De 계산 전에는 곡선만 보이고, 계산하면 그 아래에 분포 결과(distBody)가 나타난다. -->
     <section class="view" id="calc">
       <p class="axis">De 계산 및 분포</p>
       <h2>신호 곡선</h2>
@@ -167,7 +162,14 @@ if ($legacy_big) {
       <div class="plotbox"><div id="curvePlot" class="plot tall"></div></div>
       <p class="note" id="curveInfo"></p>
 
-      <p class="note" id="calcHint">De 계산은 상단 '분석조건 설정'에서 실행함. 결과는 이 아래에 표시됨.</p>
+      <!-- 설정 폼(runForm)은 상단 분석조건 카드에 있고, 실행 버튼만 여기 둔다. -->
+      <div class="row" id="runRow">
+        <button type="submit" form="runForm" class="btn primary" id="runBtn">De 계산</button>
+        <button type="button" class="btn" id="optReset">설정 기본값으로</button>
+        <progress id="runProg" max="1" value="0" hidden></progress>
+        <span class="note" id="runStatus"></span>
+      </div>
+      <p class="note">신호·배경 구간과 SAR 설정은 상단 '분석조건 설정'에서 바꿈. 결과는 이 아래에 표시됨.</p>
 
       <div id="distBody" hidden>
         <h2 id="dresult">De 분포</h2>
