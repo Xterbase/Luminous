@@ -52,6 +52,72 @@ if ($legacy_big) {
         <div class="sub"><ul><li><a href="#sigcurve">신호곡선</a></li><li><a href="#dresult">SAR 분석</a></li></ul></div></li>
       <li data-v="model"><a class="tab" href="#model"><span class="dot"></span>연령 모델</a></li>
     </ul>
+    <!-- 분석조건 카드: 상단 탭바 아래에 항상 고정. 버튼을 누르면 카드가 내려오고, 버튼은 카드 아래로 밀려 내려감. 모든 탭에서 같은 폼 하나를 씀. -->
+    <div class="dock" id="dock">
+      <div class="dockbody" id="dockBody"><div class="dockclip"><div class="sheet">
+        <form id="runForm">
+          <div class="row">
+            <label>측정 방식 <b id="modeVal"></b></label>
+            <!-- 구간 = 시작 채널 : 끝 채널. ':'는 고정이고 숫자 두 칸만 입력한다. -->
+            <label>신호 구간 <span class="range"><input type="number" id="sig1" min="1" placeholder="6" required><i>:</i><input type="number" id="sig2" min="1" placeholder="10" required></span></label>
+            <label>배경 구간 <span class="range"><input type="number" id="bg1" min="1" placeholder="81" required><i>:</i><input type="number" id="bg2" min="1" placeholder="100" required></span></label>
+          </div>
+          <!-- Analyst SAR 화면의 오른쪽 패널(Parameters · Error Calculations · Acceptance Criteria)과 Curve Fitting 메뉴.
+               값은 그대로 R(run.R의 options)로 넘어가 De와 Accept/Reject 판정을 다시 계산한다. 기본값 = Luminescence 기본값. -->
+          <div class="sarset" id="sarset">
+            <fieldset>
+              <legend>곡선 적합</legend>
+              <label>적합식 <select id="optFit">
+                <option value="LIN">Linear · y = a + bx</option>
+                <option value="QDR">Quadratic · y = a + bx + cx²</option>
+                <option value="EXP" selected>Exponential · y = a(1 − e^(−(x+c)/b))</option>
+                <option value="EXP+LIN">Exponential + linear</option>
+                <option value="EXP+EXP">Sum of two exponentials</option>
+              </select></label>
+              <label>가중치 <select id="optWeight">
+                <option value="luminescence" selected>Luminescence (1/σ 정규화)</option>
+                <option value="analyst">Analyst (1/σ², 카이제곱 최소화)</option>
+              </select></label>
+              <label class="chk"><input type="checkbox" id="optOrigin">Force growth curve through origin</label>
+              <label class="chk"><input type="checkbox" id="optRepeated" checked>Use recycled points for fitting</label>
+              <label class="chk"><input type="checkbox" id="optPrevBg">Use prev. BG for test dose</label>
+            </fieldset>
+            <fieldset>
+              <legend>오차 계산</legend>
+              <label>Measurement error <span class="unit"><input type="number" id="optMeasErr" min="0" max="50" step="0.1" value="0">%</span></label>
+              <label class="chk"><input type="radio" name="optDeErr" value="mc" checked>Monte Carlo <span class="unit"><input type="number" id="optNmc" min="10" max="10000" step="10" value="100">회</span></label>
+              <label class="chk"><input type="radio" name="optDeErr" value="interpolate">Ln/Tn ± 오차를 곡선에 내리기(Analyst 기본)</label>
+              <label class="chk indent"><input type="checkbox" id="optFitErr" checked>Incorporate error on curve fitting</label>
+            </fieldset>
+            <fieldset>
+              <legend>Acceptance criteria</legend>
+              <label class="chk"><input type="checkbox" id="optUseErr">Use errors when applying criteria</label>
+              <label class="chk crit"><input type="checkbox" id="onRecycling" checked>Recycling ratio limit <span class="unit"><input type="number" id="optRecycling" min="0" step="0.5" value="10">%</span></label>
+              <label class="chk crit"><input type="checkbox" id="onTestdose" checked>Max test dose error <span class="unit"><input type="number" id="optTestdose" min="0" step="0.5" value="10">%</span></label>
+              <label class="chk crit"><input type="checkbox" id="onPalaeo" checked>Max palaeodose error <span class="unit"><input type="number" id="optPalaeo" min="0" step="0.5" value="10">%</span></label>
+              <label class="chk crit"><input type="checkbox" id="onRecup" checked>Max recup. <select id="optRecupRef"><option value="natural">% of N</option><option value="largest">% of largest R</option></select>
+                <span class="unit"><input type="number" id="optRecup" min="0" step="0.5" value="10">%</span></label>
+              <label class="chk"><input type="checkbox" id="optTn3">Tn signal more than 3 sigma above BG</label>
+              <label class="chk"><input type="checkbox" id="optExceed" checked>De가 최대 재생 선량보다 크면 탈락</label>
+            </fieldset>
+          </div>
+          <div class="notes">
+            <p class="note">설정을 바꾸고 De 계산을 누르면 모든 단위를 다시 계산하고 Accept/Reject를 다시 판정함.</p>
+            <p class="note">가중치: Analyst는 1/σ²로 적합함(스크린샷 알갱이에서 De 2361.44 s 재현). Luminescence 기본은 1/σ 정규화라 De가 달라질 수 있음.</p>
+            <p class="note">Measurement error는 L과 T 측정 각각에 더함(Duller 2007). Analyst와 같은 방식.</p>
+            <p class="note">Monte Carlo를 끄면 De 오차 = Ln/Tn ± 오차를 적합 곡선에 내린 범위의 절반. Incorporate error는 평균 편차(Duller 2007 식 7)를 더함.</p>
+            <p class="note" id="runHint"></p>
+          </div>
+          <div class="row" style="margin:0">
+            <button type="submit" class="btn primary" id="runBtn">De 계산</button>
+            <button type="button" class="btn" id="optReset">설정 기본값으로</button>
+            <progress id="runProg" max="1" value="0" hidden></progress>
+            <span class="note" id="runStatus"></span>
+          </div>
+        </form>
+      </div></div></div>
+      <button type="button" class="handle" id="dockBtn" aria-expanded="false" aria-controls="dockBody">분석조건 설정<span class="note" id="dockNote"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button>
+    </div>
   </nav>
 
   <main class="panel">
@@ -87,10 +153,10 @@ if ($legacy_big) {
       <?php sample_table(list_samples(), $id); ?>
     </section>
 
-    <!-- De 계산 전에는 곡선과 분석 조건만 보이고, 계산하면 그 아래에 분포 결과(distBody)가 나타난다. -->
+    <!-- De 계산 전에는 곡선만 보이고, 상단 분석조건 카드에서 계산하면 그 아래에 분포 결과(distBody)가 나타난다. -->
     <section class="view" id="calc">
       <p class="axis">De 계산 및 분포</p>
-      <h2>신호 곡선과 분석 조건</h2>
+      <h2>신호 곡선</h2>
       <div class="row" id="sigcurve">
         <label>디스크 <select id="selPos"></select></label>
         <label id="grainLabel">알갱이 <select id="selGrain"></select></label>
@@ -100,67 +166,7 @@ if ($legacy_big) {
       <div class="plotbox"><div id="curvePlot" class="plot tall"></div></div>
       <p class="note" id="curveInfo"></p>
 
-      <h3 id="sigrun">분석 조건</h3>
-      <div class="card">
-        <form id="runForm">
-          <div class="row">
-            <label>측정 방식 <b id="modeVal"></b></label>
-            <!-- 구간 = 시작 채널 : 끝 채널. ':'는 고정이고 숫자 두 칸만 입력한다. -->
-            <label>신호 구간 <span class="range"><input type="number" id="sig1" min="1" placeholder="6" required><i>:</i><input type="number" id="sig2" min="1" placeholder="10" required></span></label>
-            <label>배경 구간 <span class="range"><input type="number" id="bg1" min="1" placeholder="81" required><i>:</i><input type="number" id="bg2" min="1" placeholder="100" required></span></label>
-          </div>
-          <!-- Analyst SAR 화면의 오른쪽 패널(Parameters · Error Calculations · Acceptance Criteria)과 Curve Fitting 메뉴.
-               값은 그대로 R(run.R의 options)로 넘어가 De와 Accept/Reject 판정을 다시 계산한다. 기본값 = Luminescence 기본값. -->
-          <div class="sarset" id="sarset">
-            <fieldset>
-              <legend>곡선 적합</legend>
-              <label>적합식 <select id="optFit">
-                <option value="LIN">Linear · y = a + bx</option>
-                <option value="QDR">Quadratic · y = a + bx + cx²</option>
-                <option value="EXP" selected>Exponential · y = a(1 − e^(−(x+c)/b))</option>
-                <option value="EXP+LIN">Exponential + linear</option>
-                <option value="EXP+EXP">Sum of two exponentials</option>
-              </select></label>
-              <label>가중치 <select id="optWeight">
-                <option value="luminescence" selected>Luminescence (1/σ 정규화)</option>
-                <option value="analyst">Analyst (1/σ², 카이제곱 최소화)</option>
-              </select></label>
-              <label class="chk"><input type="checkbox" id="optOrigin">Force growth curve through origin</label>
-              <label class="chk"><input type="checkbox" id="optRepeated" checked>Use recycled points for fitting</label>
-              <label class="chk"><input type="checkbox" id="optPrevBg">Use prev. BG for test dose</label>
-            </fieldset>
-            <fieldset>
-              <legend>오차 계산</legend>
-              <label>Measurement error <span class="unit"><input type="number" id="optMeasErr" min="0" max="50" step="0.1" value="0">%</span></label>
-              <label class="chk"><input type="radio" name="optDeErr" value="mc" checked>Monte Carlo <span class="unit"><input type="number" id="optNmc" min="10" max="10000" step="10" value="100">회</span></label>
-              <label class="chk"><input type="radio" name="optDeErr" value="interpolate">Ln/Tn ± 오차를 곡선에 내리기(Analyst 기본)</label>
-              <label class="chk sub"><input type="checkbox" id="optFitErr" checked>Incorporate error on curve fitting</label>
-            </fieldset>
-            <fieldset>
-              <legend>Acceptance criteria</legend>
-              <label class="chk"><input type="checkbox" id="optUseErr">Use errors when applying criteria</label>
-              <label class="chk crit"><input type="checkbox" id="onRecycling" checked>Recycling ratio limit <span class="unit"><input type="number" id="optRecycling" min="0" step="0.5" value="10">%</span></label>
-              <label class="chk crit"><input type="checkbox" id="onTestdose" checked>Max test dose error <span class="unit"><input type="number" id="optTestdose" min="0" step="0.5" value="10">%</span></label>
-              <label class="chk crit"><input type="checkbox" id="onPalaeo" checked>Max palaeodose error <span class="unit"><input type="number" id="optPalaeo" min="0" step="0.5" value="10">%</span></label>
-              <label class="chk crit"><input type="checkbox" id="onRecup" checked>Max recup. <select id="optRecupRef"><option value="natural">% of N</option><option value="largest">% of largest R</option></select>
-                <span class="unit"><input type="number" id="optRecup" min="0" step="0.5" value="10">%</span></label>
-              <label class="chk"><input type="checkbox" id="optTn3">Tn signal more than 3 sigma above BG</label>
-              <label class="chk"><input type="checkbox" id="optExceed" checked>De가 최대 재생 선량보다 크면 탈락</label>
-            </fieldset>
-          </div>
-          <p class="note">설정을 바꾸고 De 계산을 누르면 모든 단위를 다시 계산하고 Accept/Reject를 다시 판정함.</p>
-          <p class="note">가중치: Analyst는 1/σ²로 적합함(스크린샷 알갱이에서 De 2361.44 s 재현). Luminescence 기본은 1/σ 정규화라 De가 달라질 수 있음.</p>
-          <p class="note">Measurement error는 L과 T 측정 각각에 더함(Duller 2007). Analyst와 같은 방식.</p>
-          <p class="note">Monte Carlo를 끄면 De 오차 = Ln/Tn ± 오차를 적합 곡선에 내린 범위의 절반. Incorporate error는 평균 편차(Duller 2007 식 7)를 더함.</p>
-          <div class="row" style="margin:0">
-            <button type="submit" class="btn primary" id="runBtn">De 계산</button>
-            <button type="button" class="btn" id="optReset">설정 기본값으로</button>
-            <progress id="runProg" max="1" value="0" hidden></progress>
-            <span class="note" id="runStatus"></span>
-          </div>
-        </form>
-        <p class="note" id="runHint" style="margin:10px 0 0"></p>
-      </div>
+      <p class="note" id="calcHint">De 계산은 상단 '분석조건 설정'에서 실행함. 결과는 이 아래에 표시됨.</p>
 
       <div id="distBody" hidden>
         <h2 id="dresult">De 분포</h2>
