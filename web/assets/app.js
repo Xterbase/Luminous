@@ -278,10 +278,6 @@ function go(id) {
   const v = TABS.includes(id) ? id : OLD[id] || target?.closest('.view')?.id || 'upload';
   const i = TABS.indexOf(v);
   tabItems.forEach((li, k) => { li.classList.toggle('on', k === i); li.classList.toggle('done', k !== i && (k === 0 || (k === 1 && !!run))); });
-  // 선택 박스: 앞의 탭은 모두 접혀 있으므로 top = i × (탭 높이 + 간격), 높이 = 탭 + 펼친 하위 항목
-  const step = tabItems[0].querySelector('.tab').offsetHeight + 10;
-  $('pill').style.transform = `translateY(${i * step}px)`;
-  $('pill').style.height = (tabItems[0].querySelector('.tab').offsetHeight + tabItems[i].querySelector('.sub > ul').scrollHeight) + 'px';
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === v));
   document.querySelectorAll('.sub a').forEach(a => a.classList.toggle('cur', a.getAttribute('href') === '#' + id));
   if (v !== tab) {
@@ -289,7 +285,16 @@ function go(id) {
     requestAnimationFrame(() => document.querySelectorAll('#' + v + ' .plot').forEach(p => { if (window.Plotly && p.data) Plotly.Plots.resize(p); }));
     if (v === 'calc' && run) drawRadial(U()[sel]);   // 방사형은 영역 크기에 맞춰 호를 다시 계산해야 한다
   }
-  if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  placePill();
+  // 'SAR 분석'(#dresult)은 De 계산 전에는 숨겨져 있으므로 De 계산 버튼으로 간다.
+  if (target) (target.offsetParent ? target : $('runBtn')).scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+// 선택 박스: 선택한 탭의 위치와 폭에 맞춘다
+function placePill() {
+  const li = tabItems[TABS.indexOf(tab)] ?? tabItems.find(x => x.classList.contains('on'));
+  if (!li) return;
+  $('pill').style.transform = `translateX(${li.offsetLeft}px)`;
+  $('pill').style.width = li.offsetWidth + 'px';
 }
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 
@@ -848,4 +853,5 @@ document.fonts.ready.then(() => go(location.hash.slice(1)));   // 글꼴이 바�
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => {
   document.querySelectorAll('.plot').forEach(gd => { if (gd.data) { squareH(gd); Plotly.relayout(gd, { ...legendLayout(gd), autosize: true }); } });   // 폭이 바뀌면 정사각형 높이와 범례 위치도 다시 계산
   if (run && tab === 'calc') drawRadial(U()[sel]);
+  placePill();   // 좁은 화면 경계를 넘으면 탭 여백이 바뀐다
 }, 150); });
