@@ -269,8 +269,8 @@ const FIELDS = new Set(arr(I.record_fields ?? Object.keys(I.records[0])));
 let run = null;
 let sel = 0, selToken = 0;
 
-// ---- 탭: 주소의 #이름으로 동작(뒤로 가기·링크 공유 가능). 하위 항목(#file, #sigrun …)은 그 탭을 연 뒤 해당 위치로 스크롤.
-const TABS = ['upload', 'calc', 'model'], OLD = { file: 'upload', dist: 'calc', signal: 'calc', dash: 'calc' };   // 예전 주소도 받는다
+// ---- 탭: 주소의 #이름으로 동작(뒤로 가기·링크 공유 가능). 하위 항목(#file, #sigcurve …)은 그 탭을 연 뒤 해당 위치로 스크롤.
+const TABS = ['upload', 'calc', 'model'], OLD = { file: 'upload', dist: 'calc', signal: 'calc', dash: 'calc', sigrun: 'calc' };   // 예전 주소도 받는다
 const tabItems = [...document.querySelectorAll('#tree > li[data-v]')];
 let tab = null;
 function go(id) {
@@ -283,11 +283,11 @@ function go(id) {
   if (v !== tab) {
     tab = v;
     requestAnimationFrame(() => document.querySelectorAll('#' + v + ' .plot').forEach(p => { if (window.Plotly && p.data) Plotly.Plots.resize(p); }));
-    if (v === 'calc' && run) drawRadial(U()[sel]);   // 방사형은 영역 크기에 맞춰 호를 다시 계산해야 한다
+    if (v === 'calc' && run) select(sel);   // 다른 탭에서 계산했으면 숨은 채(폭 0) 그려졌으므로 보이는 크기로 다시 그린다
   }
   placePill();
-  // 'SAR 분석'(#dresult)은 De 계산 전에는 숨겨져 있으므로 De 계산 버튼으로 간다.
-  if (target) (target.offsetParent ? target : $('runBtn')).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // 'SAR 분석'(#dresult)은 De 계산 전에는 숨겨져 있으므로 De 계산 버튼이 있는 분석조건 카드를 펼친다.
+  if (target) { if (target.offsetParent) target.scrollIntoView({ behavior: 'smooth', block: 'start' }); else setDock(true); }
 }
 // 선택 박스: 선택한 탭의 위치와 폭에 맞춘다
 function placePill() {
@@ -297,6 +297,11 @@ function placePill() {
   $('pill').style.width = li.offsetWidth + 'px';
 }
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
+
+// ---- 분석조건 카드(상단 고정): 버튼·Esc로 여닫음. 버튼의 작은 글씨 = 계산 진행 또는 '변경됨'(어느 탭에서든 보이게)
+function setDock(open) { $('dock').classList.toggle('open', open); $('dockBtn').setAttribute('aria-expanded', open); }
+$('dockBtn').onclick = () => setDock(!$('dock').classList.contains('open'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('dock').classList.contains('open')) { setDock(false); $('dockBtn').focus(); } });
 
 // ---- 상단 분석 조건(결과가 어떤 조건에서 나왔는지 항상 보이게)
 function renderContext() {
@@ -416,6 +421,7 @@ function markStale() {
   const rangeStale = !!run && (rangeVal('sig') !== run.sig || rangeVal('bg') !== run.bg);
   const optStale = !!run && JSON.stringify(readOpts()) !== JSON.stringify(run.opt);
   $('staleNote').hidden = !(rangeStale || optStale);
+  if (!$('runBtn').disabled) $('dockNote').textContent = rangeStale || optStale ? '변경됨 · 재계산 필요' : '';
   if (rangeStale) $('staleNote').textContent = `적분 구간이 바뀜 · 아래 결과는 이전 구간(신호 ${run.sig}, 배경 ${run.bg}) 기준 · De 계산을 다시 누르면 갱신`;
   else if (optStale) $('staleNote').textContent = 'SAR 설정(적합식·기준·오차)이 바뀜 · 아래 결과는 이전 설정 기준 · De 계산을 다시 누르면 갱신';
 }
@@ -480,7 +486,7 @@ selPos.onchange = fillGrains; selGrain.onchange = fillRecs; selRec.onchange = sh
 
 // ---- 02 분석 조건: 적분 구간 → SAR(De 계산) → 연령 모델
 $('modeVal').textContent = MODE_LABEL[MODE] + ' · 파일에서 자동 판별';
-$('runHint').textContent = `채널 1–${NCH}. 시작·끝 채널 번호만 입력(예: 6 : 10). 입력하면 위 곡선에 색 띠로 표시됨. `
+$('runHint').textContent = `채널 1–${NCH}. 시작·끝 채널 번호만 입력(예: 6 : 10). 입력하면 신호 곡선에 색 띠로 표시됨. `
   + (SG ? '알갱이마다 De 하나.' : '디스크마다 De 하나.');
 
 // 연령 모델: 최종 판정이 Accept인 De만 쓴다. 단위별 자동·최종 판정도 함께 보내 결과 파일(age_model.json)에 남긴다.
@@ -518,6 +524,7 @@ $('runForm').onsubmit = async e => {
     $('runStatus').textContent = prog.total ? `De 계산 중 · ${prog.done.toLocaleString()} / ${prog.total.toLocaleString()} 단위 · ${secs}초`
       : `De 계산 중 · ${secs}초`;
     $('runProg').value = prog.total ? prog.done / prog.total : 0;
+    $('dockNote').textContent = prog.total ? `계산 중 ${Math.floor(100 * prog.done / prog.total)}%` : '계산 중';
   }, 500);
   $('runProg').hidden = false;
   try {
@@ -529,10 +536,12 @@ $('runForm').onsubmit = async e => {
     run.secs = ((Date.now() - t0) / 1000).toFixed(1);
     $('runStatus').textContent = `완료 · ${s.result.n_success}/${s.result.n_requested} 분석, QC 통과 ${dec.filter(Boolean).length} · ${run.secs}초`;
     renderRun();
-    $('dresult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setDock(false);
+    // 연령 모델 탭에서 계산했으면 새 모델 결과를 바로 보도록 그 탭에 둔다. 그 밖에는 De 분포로 이동.
+    if (tab !== 'model') { history.pushState(null, '', '#dresult'); go('dresult'); }
   } catch (err) {
     $('runStatus').textContent = 'De 계산 실패: ' + err.message;
-  } finally { clearInterval(tick); $('runBtn').disabled = false; $('runProg').hidden = true; }
+  } finally { clearInterval(tick); $('runBtn').disabled = false; $('runProg').hidden = true; markStale(); }
 };
 
 // 전체 SAR은 서버 뒤에서 돈다(api.php sar_start). 2초마다 sar_status로 진행(prog.done/total)을 받고, 끝나면 run.R 출력을 돌려준다.
@@ -557,7 +566,7 @@ const AUTO = u => u.rc_status === 'OK' && u.de != null;   // 자동 판정: QC �
 
 function renderRun() {
   renderContext(); markStale();
-  $('distBody').hidden = false;
+  $('distBody').hidden = false; $('calcHint').hidden = true;
   go(tab);   // 탭 목록의 완료 표시 갱신
   const md = $('mapDisc'); md.replaceChildren();
   if (run.mode === 'single_grain') [...new Set(U().map(u => u.position))].forEach(p => md.append(new Option('디스크 ' + p, p)));
@@ -818,7 +827,7 @@ $('onlyPass').onchange = renderTable;
 $('prevBtn').onclick = () => select(sel - 1);
 $('nextBtn').onclick = () => select(sel + 1);
 document.addEventListener('keydown', e => {
-  if (!run || tab !== 'calc' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
+  if (!run || tab !== 'calc' || $('dock').classList.contains('open') || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
   if (e.key === 'ArrowLeft') select(sel - 1); else if (e.key === 'ArrowRight') select(sel + 1);
   else if (e.key === 'a' || e.key === 'A') decide(true); else if (e.key === 'r' || e.key === 'R') decide(false);
 });
