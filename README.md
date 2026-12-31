@@ -1,5 +1,7 @@
 # Luminous
 
+**한국어** | [English](README.en.md)
+
 > 가칭. 2026-09-24에 LumiGuide에서 이름을 바꿨으며, 최종 이름은 정해지지 않았다.
 
 루미네선스(OSL/TL) 연대 해석 워크플로 보조 도구.
